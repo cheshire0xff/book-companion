@@ -7,7 +7,7 @@ A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude C
 | Skill | Use it for |
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
-| `/book-companion:book-images` | Preparing image prompts, generating images with Codex, and importing images |
+| `/book-companion:book-images` | Preparing image prompts, optionally generating the images, and importing them |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
@@ -18,7 +18,7 @@ You can also just ask in plain language; the agent picks the skill from its desc
 
 The tools and the library are separate. You install the plugin and the `book-search` command once, then work from your library folder.
 
-1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images.
+1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images with it. Everything else works without it.
 2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
 
    ```shell
@@ -86,9 +86,19 @@ A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--
 
 ## Generate an image
 
-The agent can generate images with Codex, or write a prompt for you to use in ChatGPT. Either way, it first researches what you've read and saves the prompt in a sidecar. There is no required number of images per character or location. Create images when they are useful or requested.
+The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
 
-### With Codex
+### Make it yourself
+
+1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
+2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
+3. Copy the prompt into ChatGPT Images, or any other image generator, and generate the image.
+4. Download the image into `_incoming/images/` and keep its original filename.
+5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
+
+The agent matches the filename to the prepared prompt sidecar, moves or renames the image to the prepared versioned filename in the entity's `pics/` folder, and records the original filename in the prompt sidecar metadata, along with the image model and cost if you mention them (now or later). If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. Image generators like ChatGPT can't send the image directly into this local folder, so the download-and-save step is required.
+
+### With Codex (optional)
 
 Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
 
@@ -96,15 +106,7 @@ The agent writes the sidecar, then runs `skills/book-images/generate_image.py`, 
 
 Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
-### With ChatGPT
-
-1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
-2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
-3. Copy the prompt into ChatGPT Images and generate the image.
-4. Download the image into `_incoming/images/` and keep ChatGPT's original filename.
-5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
-
-The agent matches the filename to the prepared prompt sidecar, moves or renames the image to the prepared versioned filename in the entity's `pics/` folder, and records the original filename in the prompt sidecar metadata, along with the image model and cost if you mention them (now or later). If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. ChatGPT cannot send the image directly into this local folder, so the download-and-save step is required.
+Without Codex, or if it isn't signed in with ChatGPT, the agent gives you the prompt to use yourself.
 
 ## Book memory
 
@@ -166,7 +168,7 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/            # SKILL.md + generate_image.py, which makes an image with Codex
+│   ├── book-images/            # SKILL.md + generate_image.py, which makes an image with Codex (optional)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books
@@ -186,7 +188,7 @@ Your library (your own folder, not part of this repository):
 <library>/
 ├── _incoming/
 │   ├── epubs/                  # EPUBs waiting to be imported
-│   └── images/                 # images from ChatGPT or Codex waiting to be imported
+│   └── images/                 # generated images waiting to be imported
 └── books/                      # organized library; created as needed
 ```
 

@@ -1,5 +1,6 @@
 """The book-images skill's script. Codex itself is never run here."""
 
+import shutil
 import subprocess
 from pathlib import Path
 from uuid import UUID
@@ -97,6 +98,24 @@ def test_environment_leaves_out_api_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     environment = generate_image.environment()
     assert environment["KEPT"] == "yes"
     assert not generate_image.API_KEY_VARIABLES & environment.keys()
+
+
+def test_find_codex_says_when_it_is_not_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    with pytest.raises(GenerationError, match="Codex isn't installed"):
+        generate_image.find_codex()
+
+
+def test_check_login_says_when_it_is_not_signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, 1, "", "Not logged in")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(GenerationError, match="isn't signed in with ChatGPT"):
+        generate_image.check_login(Path("codex"))
 
 
 def test_codex_command_is_read_only_and_reads_the_request_from_stdin() -> None:

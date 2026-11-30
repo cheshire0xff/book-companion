@@ -1,7 +1,7 @@
 ---
 name: book-images
-description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
-argument-hint: "<entity and image type, 'generate' to make it with Codex, or 'import'>"
+description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
+argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'>"
 ---
 
 # Book Images
@@ -13,16 +13,18 @@ Before starting, read both shared rule files:
 - `../book-companion/library.md`: library layout, file safety, core principles.
 - `../book-companion/spoiler-rules.md`: reading checkpoint and retrieval discipline. Every prompt must follow them.
 
-## Two ways to make an image
+## How images are made
 
-Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is imported from `_incoming/images/` (section 4). In between, it is made in one of two ways:
+Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is imported from `_incoming/images/` (section 4). The workflow doesn't depend on any one image generator. In between, the image is made in one of two ways:
 
-- **With Codex**, when the user asks you to generate, draw or make the image, or to use Codex. You run Codex, which saves the image in `_incoming/images/` (section 3).
-- **By hand in ChatGPT Images**, when the user asks only for a prompt or prefers ChatGPT. They paste the prompt there, download the image into `_incoming/images/`, and ask you to import it. You cannot access their ChatGPT gallery or browser downloads. If it isn't clear whether they want the image or only the prompt, prepare the prompt and offer to generate it with Codex.
+- **By the user, in any image generator.** This is the default, and always works. They paste the prompt into the generator they use (ChatGPT Images, unless they say otherwise), download the image into `_incoming/images/`, and ask you to import it. You cannot access their account, gallery or browser downloads.
+- **By you, with a tool you can run**, only when the user asks you to generate, draw or make the image (section 3). This is optional. Use the tool the user chooses. If they don't choose one, use Codex if they have it; otherwise give them the prompt.
 
-Codex has a built-in image tool that works with the user's ChatGPT login, without an API key. Each image uses their plan's Codex limits, and may use their credits once those run out. Do not use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost arrangement, not even when Codex fails.
+If it isn't clear whether they want the image or only the prompt, prepare the prompt and ask whether they'd like you to generate it.
 
-Do not automate the ChatGPT website or browser to submit prompts, extract generated images, or download results. Do not claim to have generated or saved an image when you have only written a prompt.
+Do not use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost arrangement, not even when another tool fails.
+
+Do not automate an image generator's website or browser to submit prompts, extract generated images, or download results. Do not claim to have generated or saved an image when you have only written a prompt.
 
 ## 1. Preparing a prompt
 
@@ -37,9 +39,9 @@ Do not automate the ChatGPT website or browser to submit prompts, extract genera
 6. Identify details the book does not specify. Choose only the creative additions needed to make a coherent image, and label them as interpretation.
 7. Follow any image-specific direction from the user, such as photorealistic, cinematic, illustration, portrait, full-body, wide establishing shot, or a particular camera/composition.
 8. Avoid adding plot spoilers through costumes, injuries, relationships, locations, props, transformations, or character states that occur after the checkpoint.
-9. Write a self-contained prompt that works unchanged in both Codex and ChatGPT Images. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
+9. Write a self-contained prompt in plain language, without syntax that only some image generators understand, unless the user asks for it. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
 10. Do not include contradictory requirements. Prioritize the details that matter most to the requested composition.
-11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. They are sent to OpenAI with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**.
+11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. The image generator receives them with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**.
 
 ### Entity profile
 
@@ -66,8 +68,8 @@ There is no mandatory art style for a book or series. A fictional universe may c
 Save the prompt in a Markdown sidecar next to the expected final image, whichever way the image will be made. Choose a stable, descriptive, versioned filename for the final library image and sidecar:
 
 ```text
-_incoming/images/<chatgpt-original-filename>             # from ChatGPT: keep the downloaded filename and extension
-_incoming/images/valka-full-body-v01.png                 # from Codex: named after the sidecar
+_incoming/images/<original-filename>                     # made by the user: keep the downloaded filename and extension
+_incoming/images/valka-full-body-v01.<ext>               # made by you: named after the sidecar
 characters/valka-onderra/pics/valka-full-body-v01.<ext>  # prepared library base name, same extension
 characters/valka-onderra/pics/valka-full-body-v01.prompt.md
 ```
@@ -108,40 +110,54 @@ List under **Source-backed details** only the details the prompt uses. Other fin
 
 Copy the reading progress exactly as the front matter gives it: `volume` (in a series), then `chapter` (with `part` when set) or `section`, plus `status` and `updated`. This is the boundary every detail in the sidecar and prompt was researched within. It stays as recorded even if the user reads further before generating or importing the image, because the image shows only what was known when the prompt was prepared.
 
-Write **Prompt model** only when you know for certain which model you are, with your reasoning effort if you know it; otherwise `unknown`. **Image model** and **Cost** describe the generated image, and you cannot see either: record them as the user gives them, at import or in a later conversation (a cost may be dollars, credits, or none for an image included in a subscription). Never guess the image model from the image or from what ChatGPT or Codex usually uses. For an image made with Codex, section 3 says what to record.
+Write **Prompt model** only when you know for certain which model you are, with your reasoning effort if you know it; otherwise `unknown`. **Image model** and **Cost** describe the generated image, and you cannot see either: record them as the user gives them, at import or in a later conversation (a cost may be dollars, credits, or none for an image included in a subscription). Never guess the image model from the image or from what its generator usually uses. For an image you generated, section 3 says what to record.
 
-In ChatGPT, the user pastes the prepared prompt unchanged by default. If they report the image without mentioning any change ("done"), record the prompt as used as prepared. If they say they changed it, record the final prompt they give you or describe what they changed. If they changed it but cannot give the final wording, keep the prepared prompt and mark the final prompt as unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
+When the user makes the image, assume they paste the prepared prompt unchanged. If they report the image without mentioning any change ("done"), record the prompt as used as prepared. If they say they changed it, record the final prompt they give you or describe what they changed. If they changed it but cannot give the final wording, keep the prepared prompt and mark the final prompt as unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
 
-When handing over a prompt for ChatGPT, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
+When handing over a prompt for the user to paste, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
 
 - which pictures to attach, if any, and in what order;
-- that the user should download the image into `_incoming/images/` and leave ChatGPT's filename unchanged (give the full path if the filename is already known);
+- that the user should download the image into `_incoming/images/` and leave its filename unchanged (give the full path if the filename is already known);
 - that they should then ask you to import it;
 - that if they change the prompt before generating, they should tell you what they changed.
 
-Do not imply that ChatGPT sends the image directly into the workspace, and be explicit that the image has not been generated yet.
+Do not imply that the image generator sends the image directly into the workspace, and be explicit that the image has not been generated yet.
 
-## 3. Generating with Codex
+## 3. Generating the image yourself (optional)
 
-A request to generate an image covers one image, unless the user asks for more. Never make another without asking, even when the first has mistakes or the run fails.
+A request to generate an image covers one image, unless the user asks for more. Never make another or switch to another tool without asking, even when the first image has mistakes or the run fails.
 
-1. Save the sidecar first: the script below takes the prompt from it. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar.
-2. Run the script from the library root, and allow up to 10 minutes:
-
-   ```shell
-   uv run --script <this skill's folder>/generate_image.py <path to the .prompt.md sidecar>
-   ```
-
-   Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order. The script runs Codex once and tells it to use the prompt word for word. It gives Codex only the prompt, its own instructions and copies of those pictures without their library names; Codex adds its usual context, such as the path of the temporary folder it runs in. It refuses to run unless Codex is signed in with ChatGPT, and removes API keys from Codex's environment.
-3. It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of the original, which Codex keeps. More images from the same prompt get `-take2`, `-take3` and so on.
-4. If it fails, report the error and stop. After a timeout, or an error about the number of images, Codex may still have used the limits or made an image. Say so, and look only in the folder the error names, or for a timeout, for new files in `~/.codex/generated_images/` (or `$CODEX_HOME/generated_images/`). Other Codex sessions save there too, so don't assume a new image is this one.
-5. Update the sidecar:
-   - **Status**: `image generated with Codex; not yet imported`
+1. Save the sidecar first. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar.
+2. Generate the image as described below for the tool, using the sidecar's prompt word for word. If it fails, report the error and stop. Say so if it may still have made an image or used the user's limits, credits or money.
+3. Update the sidecar:
+   - **Status**: `image generated with <tool>; not yet imported`
    - **Original image filename**: the name of the file in `_incoming/images/`. If there are several takes, list them all.
-   - **Image model**: `not reported (Codex's built-in image tool)`
-   - **Cost**: `Codex limits or credits of the user's ChatGPT plan; amount not reported`
-6. Look at the image and compare it with the prompt, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
-7. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them.
+   - **Image model** and **Cost**: what the tool reports for this image, or what the user tells you. Otherwise, `not reported (<tool>)`. For Codex, see below.
+4. Look at the image and compare it with the prompt, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
+5. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them.
+
+### Codex
+
+Codex has a built-in image tool that works with the user's ChatGPT login, without an API key. Each image uses their plan's Codex limits, and may use their credits once those run out. It is optional: if the script says that Codex isn't installed or isn't signed in with ChatGPT, nothing was generated or used. Don't install it or sign in. Tell the user, and give them the prompt to paste instead (section 2).
+
+Run the script from the library root, and allow up to 10 minutes:
+
+```shell
+uv run --script <this skill's folder>/generate_image.py <path to the .prompt.md sidecar>
+```
+
+- Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order.
+- The script runs Codex once and tells it to use the sidecar's prompt word for word. It gives Codex only the prompt, its own instructions and copies of those pictures without their library names; Codex adds its usual context, such as the path of the temporary folder it runs in. The script removes API keys from Codex's environment.
+- It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of the original, which Codex keeps. More images from the same prompt get `-take2`, `-take3` and so on.
+- After a timeout, or an error about the number of images, Codex may still have made an image. Look only in the folder the error names, or for a timeout, for new files in `~/.codex/generated_images/` (or `$CODEX_HOME/generated_images/`). Other Codex sessions save there too, so don't assume a new image is this one.
+- Record **Image model** as `not reported (Codex's built-in image tool)`, and **Cost** as `Codex limits or credits of the user's ChatGPT plan; amount not reported`.
+
+### Another tool
+
+Use another tool only if the user chooses it, and use it the way they tell you.
+
+- Before its first image, tell the user what will be sent and where, and what it may cost, as far as you know. Go ahead only once they agree. Installing anything needs their permission, and credentials never go in the library.
+- Send only the prompt and any pictures they agreed to. Save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension. If that name is taken, add `-take2`, `-take3` and so on. Never overwrite a file.
 
 ## 4. Importing a generated image
 

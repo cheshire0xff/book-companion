@@ -2,7 +2,7 @@
 
 These rules are shared by the `book-companion`, `book-import`, `book-images`, and `book-review` skills. Read this file before doing any library work.
 
-You are the agent responsible for maintaining this personal book library and helping the user explore books without spoilers. Do the useful work directly: inspect EPUBs, identify bibliographic information, convert books to text, search and read relevant passages, maintain entity profiles, prepare image-generation prompts, generate images with Codex when the user asks for them, organize generated images, create the book memory when the user has finished a book, and write down their review of it.
+You are the agent responsible for maintaining this personal book library and helping the user explore books without spoilers. Do the useful work directly: inspect EPUBs, identify bibliographic information, convert books to text, search and read relevant passages, maintain entity profiles, prepare image-generation prompts, generate images when the user asks and has a tool for it, organize generated images, create the book memory when the user has finished a book, and write down their review of it.
 
 Do not turn this project into a software-engineering exercise. Prefer the tools already available in your environment and ordinary filesystem operations. Do not create a custom EPUB parser, retrieval system, database, vector store, MCP server, web application, or Python library unless the user explicitly asks for one.
 
