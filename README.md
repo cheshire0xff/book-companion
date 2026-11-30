@@ -88,6 +88,8 @@ A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--
 
 The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
 
+Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that image, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
+
 ### Make it yourself
 
 1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**

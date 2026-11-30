@@ -1,7 +1,7 @@
 ---
 name: book-images
 description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
-argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'>"
+argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'; add 'skimpy' for a revealing outfit (adult women only)>"
 ---
 
 # Book Images
@@ -62,6 +62,17 @@ There is no mandatory art style for a book or series. A fictional universe may c
 - Do not create or enforce a series-wide visual-style guide by default, and do not make unrelated locations visually similar merely for consistency. The book's setting and the user's image-specific direction should guide each image.
 - Maintain continuity for the same character, location, object, or recurring visual design when supported by the book and existing images. Treat consistency as **entity continuity**, not as one uniform artistic treatment.
 - If the user explicitly requests a common visual style for a collection, follow that request for the specified images only.
+
+### The `skimpy` keyword
+
+This is off by default. Use it only when the user puts the word `skimpy` in their request for that image. It never carries over to another image, and earlier images or style preferences don't turn it on. It gives a woman a more revealing outfit, like a confident fantasy heroine's: for example a fitted bodice or corset, a low neckline, bare shoulders, a bare midriff or a high slit.
+
+- **Women only.** Everyone else in the image is dressed as usual. If the image has no woman it can apply to, say so and prepare it without the keyword.
+- **Adults only.** Use it only if the book, up to the checkpoint, clearly shows that she is at least 18 at the moment depicted. Being married, having a job or title, or counting as an adult in her culture is not enough. Don't use it if her age is unclear, or if the book describes her as a girl, a teenager or young-looking, whatever her stated age. Don't make her older to get around this, and don't judge her age from a picture. If it can't be used, say so without spoilers and offer the usual version. Otherwise, record the evidence under **Source-backed details**, say in the prompt that she is an adult woman, and give her a mature face and adult proportions.
+- **Revealing, not explicit.** No nudity, see-through clothing, sexual acts or sexual poses, and no close-ups of her body. Give her a natural, confident pose, and make her face and character the focus. Don't use it for scenes of captivity, abuse, injury or grief.
+- **No real people.** Don't base her on a real person, and don't use a photo of one as a reference picture.
+- **Her world, her features.** Use materials and designs that suit the book's setting; leather, fur and armor don't suit every world. Keep her canon physical features. The outfit may differ from the book's. List it, the keyword, and any difference from the book under **Creative choices**, never in her profile.
+- **Refusals.** If an image generator refuses the prompt, tell the user. Don't reword it to get around the generator's rules.
 
 ## 2. Prompt sidecar
 
