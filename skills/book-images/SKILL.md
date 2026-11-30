@@ -1,7 +1,7 @@
 ---
 name: book-images
 description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
-argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'; add 'skimpy' for a revealing outfit (adult women only)>"
+argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'; add 'modern' for fan art in present-day clothes, or 'skimpy' for a revealing outfit (adult women only)>"
 ---
 
 # Book Images
@@ -63,6 +63,15 @@ There is no mandatory art style for a book or series. A fictional universe may c
 - Maintain continuity for the same character, location, object, or recurring visual design when supported by the book and existing images. Treat consistency as **entity continuity**, not as one uniform artistic treatment.
 - If the user explicitly requests a common visual style for a collection, follow that request for the specified images only.
 
+### The `modern` keyword
+
+This is off by default. Use it only when the user's request for that image uses `modern` to ask for fan art, or asks in other words for a character in present-day clothes. It never carries over to another image. "Modern" describing an art style, as in "modern anime", doesn't turn it on. It shows book characters of any gender as fan art, in present-day clothes and, unless the user wants another setting, a present-day place.
+
+- **Still the same character.** Keep their canon looks at the story point the image is based on, such as their face, hair, build, apparent age, tattoos, scars and any non-human features. Choose clothes that suit their personality, age and interests, with nods to the book where they fit. Modern clothes don't turn on `skimpy`: without that keyword, choose everyday clothes that aren't revealing.
+- **Still spoiler-safe.** The reading checkpoint and story point still apply, including to clothes, props, places, companions and nods to the book.
+- **Not canon.** Include `modern` in the filename. Under **Depicts**, write `modern fan art, not canon; appearance from <story point>`. List the clothes, place and other modern details under **Creative choices**, never in a profile. Don't use these images as references for the book's clothes, places or technology.
+- **No real people or brands.** Don't base the character on a real person, such as an actor who played them, and don't add real brands or logos.
+
 ### The `skimpy` keyword
 
 This is off by default. Use it only when the user puts the word `skimpy` in their request for that image. It never carries over to another image, and earlier images or style preferences don't turn it on. It gives a woman a more revealing outfit, like a confident fantasy heroine's: for example a fitted bodice or corset, a low neckline, bare shoulders, a bare midriff or a high slit.
@@ -71,7 +80,7 @@ This is off by default. Use it only when the user puts the word `skimpy` in thei
 - **Adults only.** Use it only if the book, up to the checkpoint, clearly shows that she is at least 18 at the moment depicted. Being married, having a job or title, or counting as an adult in her culture is not enough. Don't use it if her age is unclear, or if the book describes her as a girl, a teenager or young-looking, whatever her stated age. Don't make her older to get around this, and don't judge her age from a picture. If it can't be used, say so without spoilers and offer the usual version. Otherwise, record the evidence under **Source-backed details**, say in the prompt that she is an adult woman, and give her a mature face and adult proportions.
 - **Revealing, not explicit.** No nudity, see-through clothing, sexual acts or sexual poses, and no close-ups of her body. Give her a natural, confident pose, and make her face and character the focus. Don't use it for scenes of captivity, abuse, injury or grief.
 - **No real people.** Don't base her on a real person, and don't use a photo of one as a reference picture.
-- **Her world, her features.** Use materials and designs that suit the book's setting; leather, fur and armor don't suit every world. Keep her canon physical features. The outfit may differ from the book's. List it, the keyword, and any difference from the book under **Creative choices**, never in her profile.
+- **Her world, her features.** Before designing the outfit, search the book, up to the checkpoint, for her other clothes and what people around her wear. Start from those, and make them more revealing instead of inventing an unrelated costume. Say which parts come from the book and which are invented. With `modern`, start from present-day clothes that suit her instead; every other rule here still applies. Use materials and designs that suit the book's setting; leather, fur and armor don't suit every world. Keep her canon physical features. The outfit may differ from the book's. List it, the keyword, and any difference from the book under **Creative choices**, never in her profile.
 - **Refusals.** If an image generator refuses the prompt, tell the user. Don't reword it to get around the generator's rules.
 
 ## 2. Prompt sidecar
