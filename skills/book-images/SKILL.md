@@ -1,7 +1,7 @@
 ---
 name: book-images
-description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
-argument-hint: "<entity and image type, or 'import'>"
+description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
+argument-hint: "<entity and image type, 'generate' to make it with Codex, or 'import'>"
 ---
 
 # Book Images
@@ -13,11 +13,14 @@ Before starting, read both shared rule files:
 - `../book-companion/library.md`: library layout, file safety, core principles.
 - `../book-companion/spoiler-rules.md`: reading checkpoint and retrieval discipline. Every prompt must follow them.
 
-## Manual ChatGPT workflow
+## Two ways to make an image
 
-The default image workflow is **manual ChatGPT image generation**. The agent researches the book and prepares a prompt; the user copies that prompt into ChatGPT Images, generates the image, downloads it into this workspace, and asks the agent to import it. The agent cannot access the user's ChatGPT Images gallery or browser downloads automatically. The local `_incoming/images/` directory is the handoff point between ChatGPT and this library.
+Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is imported from `_incoming/images/` (section 4). In between, it is made in one of two ways:
 
-Do not assume that the ChatGPT Go subscription is accessible through the OpenAI API. Do not call a paid image API, use API credentials, or incur charges unless the user explicitly asks to use an API and confirms the cost arrangement.
+- **With Codex**, when the user asks you to generate, draw or make the image, or to use Codex. You run Codex, which saves the image in `_incoming/images/` (section 3).
+- **By hand in ChatGPT Images**, when the user asks only for a prompt or prefers ChatGPT. They paste the prompt there, download the image into `_incoming/images/`, and ask you to import it. You cannot access their ChatGPT gallery or browser downloads. If it isn't clear whether they want the image or only the prompt, prepare the prompt and offer to generate it with Codex.
+
+Codex has a built-in image tool that works with the user's ChatGPT login, without an API key. Each image uses their plan's Codex limits, and may use their credits once those run out. Do not use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost arrangement, not even when Codex fails.
 
 Do not automate the ChatGPT website or browser to submit prompts, extract generated images, or download results. Do not claim to have generated or saved an image when you have only written a prompt.
 
@@ -34,8 +37,9 @@ Do not automate the ChatGPT website or browser to submit prompts, extract genera
 6. Identify details the book does not specify. Choose only the creative additions needed to make a coherent image, and label them as interpretation.
 7. Follow any image-specific direction from the user, such as photorealistic, cinematic, illustration, portrait, full-body, wide establishing shot, or a particular camera/composition.
 8. Avoid adding plot spoilers through costumes, injuries, relationships, locations, props, transformations, or character states that occur after the checkpoint.
-9. Write a self-contained prompt that can be pasted directly into ChatGPT Images. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
+9. Write a self-contained prompt that works unchanged in both Codex and ChatGPT Images. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
 10. Do not include contradictory requirements. Prioritize the details that matter most to the requested composition.
+11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. They are sent to OpenAI with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**.
 
 ### Entity profile
 
@@ -59,10 +63,11 @@ There is no mandatory art style for a book or series. A fictional universe may c
 
 ## 2. Prompt sidecar
 
-Save the prompt in a Markdown sidecar next to the expected final image, even though the user will submit it manually. Choose a stable, descriptive, versioned filename for the final library image and sidecar:
+Save the prompt in a Markdown sidecar next to the expected final image, whichever way the image will be made. Choose a stable, descriptive, versioned filename for the final library image and sidecar:
 
 ```text
-_incoming/images/<chatgpt-original-filename>             # keep the downloaded filename and extension
+_incoming/images/<chatgpt-original-filename>             # from ChatGPT: keep the downloaded filename and extension
+_incoming/images/valka-full-body-v01.png                 # from Codex: named after the sidecar
 characters/valka-onderra/pics/valka-full-body-v01.<ext>  # prepared library base name, same extension
 characters/valka-onderra/pics/valka-full-body-v01.prompt.md
 ```
@@ -103,25 +108,48 @@ List under **Source-backed details** only the details the prompt uses. Other fin
 
 Copy the reading progress exactly as the front matter gives it: `volume` (in a series), then `chapter` (with `part` when set) or `section`, plus `status` and `updated`. This is the boundary every detail in the sidecar and prompt was researched within. It stays as recorded even if the user reads further before generating or importing the image, because the image shows only what was known when the prompt was prepared.
 
-Write **Prompt model** only when you know for certain which model you are, with your reasoning effort if you know it; otherwise `unknown`. **Image model** and **Cost** describe the generated image, and you cannot see either: record them as the user gives them, at import or in a later conversation (a cost may be dollars, credits, or none for an image included in a subscription). Never guess the image model from the image or from what ChatGPT usually uses.
+Write **Prompt model** only when you know for certain which model you are, with your reasoning effort if you know it; otherwise `unknown`. **Image model** and **Cost** describe the generated image, and you cannot see either: record them as the user gives them, at import or in a later conversation (a cost may be dollars, credits, or none for an image included in a subscription). Never guess the image model from the image or from what ChatGPT or Codex usually uses. For an image made with Codex, section 3 says what to record.
 
-By default, the user pastes the prepared prompt unchanged. If they report the image without mentioning any change ("done"), record the prompt as used as prepared. If they say they changed it, record the final prompt they give you or describe what they changed. If they changed it but cannot give the final wording, keep the prepared prompt and mark the final prompt as unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
+In ChatGPT, the user pastes the prepared prompt unchanged by default. If they report the image without mentioning any change ("done"), record the prompt as used as prepared. If they say they changed it, record the final prompt they give you or describe what they changed. If they changed it but cannot give the final wording, keep the prepared prompt and mark the final prompt as unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
 
-When handing over the prompt, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
+When handing over a prompt for ChatGPT, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
 
+- which pictures to attach, if any, and in what order;
 - that the user should download the image into `_incoming/images/` and leave ChatGPT's filename unchanged (give the full path if the filename is already known);
 - that they should then ask you to import it;
 - that if they change the prompt before generating, they should tell you what they changed.
 
 Do not imply that ChatGPT sends the image directly into the workspace, and be explicit that the image has not been generated yet.
 
-## 3. Importing a generated image
+## 3. Generating with Codex
 
-1. Look for user-supplied files in `_incoming/images/` only. Do not search the user's general Downloads folder or other unrelated directories.
-2. Match exact base filenames to prompt sidecars first. If there is no exact match, and there is exactly one image in `_incoming/images/` whose descriptive filename reasonably matches exactly one pending prompt/entity (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
+A request to generate an image covers one image, unless the user asks for more. Never make another without asking, even when the first has mistakes or the run fails.
+
+1. Save the sidecar first: the script below takes the prompt from it. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar.
+2. Run the script from the library root, and allow up to 10 minutes:
+
+   ```shell
+   uv run --script <this skill's folder>/generate_image.py <path to the .prompt.md sidecar>
+   ```
+
+   Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order. The script runs Codex once and tells it to use the prompt word for word. It gives Codex only the prompt, its own instructions and copies of those pictures without their library names; Codex adds its usual context, such as the path of the temporary folder it runs in. It refuses to run unless Codex is signed in with ChatGPT, and removes API keys from Codex's environment.
+3. It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of the original, which Codex keeps. More images from the same prompt get `-take2`, `-take3` and so on.
+4. If it fails, report the error and stop. After a timeout, or an error about the number of images, Codex may still have used the limits or made an image. Say so, and look only in the folder the error names, or for a timeout, for new files in `~/.codex/generated_images/` (or `$CODEX_HOME/generated_images/`). Other Codex sessions save there too, so don't assume a new image is this one.
+5. Update the sidecar:
+   - **Status**: `image generated with Codex; not yet imported`
+   - **Original image filename**: the name of the file in `_incoming/images/`. If there are several takes, list them all.
+   - **Image model**: `not reported (Codex's built-in image tool)`
+   - **Cost**: `Codex limits or credits of the user's ChatGPT plan; amount not reported`
+6. Look at the image and compare it with the prompt, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
+7. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them.
+
+## 4. Importing a generated image
+
+1. Look for new images in `_incoming/images/` only. Do not search the user's general Downloads folder or other unrelated directories.
+2. If a sidecar already lists the file as its **Original image filename**, it belongs to that sidecar. If that sidecar lists several takes, import only the one the user chose. Otherwise, match exact base filenames to prompt sidecars first. If there is no exact match, and there is exactly one image in `_incoming/images/` whose descriptive filename reasonably matches exactly one pending prompt/entity (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
 3. Move it into the appropriate entity's `pics/` directory, copying and verifying the destination before removing the staged file so the staging directory does not accumulate already-imported images. Never delete the only copy before verifying the destination.
 4. Use the prepared descriptive, versioned base filename for the library copy, retaining the source image's file extension. Never overwrite an existing image. If the intended destination already exists, choose a new version suffix and update the prompt sidecar accordingly.
-5. Keep the corresponding prompt sidecar beside the image. Update its status from `prompt prepared; image not yet generated` to `image imported; prompt used as prepared` (or `image imported; prompt changed by user`, following the rules in section 2), and record the original staged filename in its `Original image filename` field and today's date in `Imported`. Leave `Reading progress at preparation` as it is. If the user mentions the image model or cost, record them too (see section 2).
+5. Keep the corresponding prompt sidecar beside the image. Update its status to `image imported; prompt used as prepared` (or `image imported; prompt changed by user`, following the rules in section 2), and record the original staged filename in its `Original image filename` field (only the imported one; mention any other takes in **Notes**) and today's date in `Imported`. Leave `Reading progress at preparation` as it is. If the user mentions the image model or cost, record them too (see section 2).
 6. If there is no prompt sidecar, create one only from information actually available. Mark unknowns as unknown (including `Reading progress at preparation`, unless the user tells you); do not fabricate the exact prompt.
 7. If the entity still has no `description.md` and the sidecar lists source-backed details, create the profile from the sidecar's source-backed details and inferences, following "Entity profile" in section 1. Without such details, leave it missing; never write a profile from the image.
 8. If the user asks for a new version, preserve earlier versions.

@@ -7,7 +7,7 @@ A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude C
 | Skill | Use it for |
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
-| `/book-companion:book-images` | Preparing image prompts and importing generated images |
+| `/book-companion:book-images` | Preparing image prompts, generating images with Codex, and importing images |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
@@ -18,7 +18,7 @@ You can also just ask in plain language; the agent picks the skill from its desc
 
 The tools and the library are separate. You install the plugin and the `book-search` command once, then work from your library folder.
 
-1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH.
+1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images.
 2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
 
    ```shell
@@ -84,9 +84,19 @@ book-search check    books/christopher-ruocchio/sun-eater   # structure report, 
 
 A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--to` narrows the search to an earlier story point and `--from` makes it begin later. Anything past your progress is refused unless `--allow-spoilers` is added, which the agent does only when you've explicitly allowed it. `--help` explains places, chapters, parts and sections.
 
-## Generate an image with ChatGPT
+## Generate an image
 
-Image generation is manual; the Go subscription is not connected to the OpenAI API or this local library.
+The agent can generate images with Codex, or write a prompt for you to use in ChatGPT. Either way, it first researches what you've read and saves the prompt in a sidecar. There is no required number of images per character or location. Create images when they are useful or requested.
+
+### With Codex
+
+Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
+
+The agent writes the sidecar, then runs `skills/book-images/generate_image.py`, which has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt.
+
+Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
+
+### With ChatGPT
 
 1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
 2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
@@ -95,8 +105,6 @@ Image generation is manual; the Go subscription is not connected to the OpenAI A
 5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
 
 The agent matches the filename to the prepared prompt sidecar, moves or renames the image to the prepared versioned filename in the entity's `pics/` folder, and records the original filename in the prompt sidecar metadata, along with the image model and cost if you mention them (now or later). If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. ChatGPT cannot send the image directly into this local folder, so the download-and-save step is required.
-
-There is no required number of images per character or location. Create images when they are useful or requested.
 
 ## Book memory
 
@@ -158,7 +166,7 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/
+│   ├── book-images/            # SKILL.md + generate_image.py, which makes an image with Codex
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books
@@ -178,7 +186,7 @@ Your library (your own folder, not part of this repository):
 <library>/
 ├── _incoming/
 │   ├── epubs/                  # EPUBs waiting to be imported
-│   └── images/                 # ChatGPT image downloads waiting to be imported
+│   └── images/                 # images from ChatGPT or Codex waiting to be imported
 └── books/                      # organized library; created as needed
 ```
 

@@ -28,12 +28,13 @@ requires = ["uv_build>=0.11.6,<0.12"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
+pythonpath = ["skills/book-images"]
 testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
-mypy_path = "tests"
+files = ["src", "tests", "skills/book-images"]
+mypy_path = ["tests", "skills/book-images"]
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -43,7 +44,7 @@ warn_required_dynamic_aliases = true
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "skills/book-images"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
