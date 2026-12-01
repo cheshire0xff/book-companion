@@ -1,6 +1,6 @@
 ---
 name: book-images
-description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, when choosing which of several generated images stay, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
+description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, when choosing which of several generated images stay, when rejecting an image or learning from rejected ones to improve prompts, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
 argument-hint: "<entity and image type, 'generate' to have the agent make it, a number to generate that many different images (as in '5 Valka'), or 'import'; add 'modern' for fan art in present-day clothes, or 'skimpy' for a revealing outfit (adult women only)>"
 ---
 
@@ -165,7 +165,7 @@ First read `../generate-image/SKILL.md` and follow it. It covers which tool to u
    - **Image model** and **Cost**: what the tool reports for this image, or what the user tells you. Otherwise, `not reported (<tool>)`. For Codex, write `not reported (Codex's built-in image tool)` and `Codex limits or credits of the user's ChatGPT plan; amount not reported`.
    - **Notes**, for Codex: where it keeps the original, as `Codex original: generated_images/<session>/<file>`. That folder is in `~/.codex/` or `$CODEX_HOME/`.
 4. Look at the image and compare it with the prompt and any reference pictures, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
-5. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them. For several images at once, see below.
+5. Import it (section 4) once the user says they want it, or straight away if they already asked you to. If they reject it, save it as a rejected image (section 5). Pointing out a flaw or asking for another version doesn't mean they reject it, so leave it where it is, and ask if it's unclear. For several images at once, see below.
 
 ### With Codex
 
@@ -188,11 +188,11 @@ Follow "Several images at once" in `../generate-image/SKILL.md`, and:
 
 1. **Plan.** Research the subject once, and read all its existing sidecars. Keep its canon details, the style and everything else the user asked for in every image. Show a character with the same face every time, so use the same facial choices in every prompt. Vary what the book and the user leave open. Every image must differ from each of the others in at least three of these: story moment or setting, outfit, pose, expression, framing, lighting and colors. Don't repeat the subject's existing images either. Keep hands simple, even when you vary the pose. Check the spoiler rules for each image's own story point.
 2. **Keywords.** Any keywords in the request apply to all of its images. Check every rule for each image, and record the evidence in each sidecar. For example, every moment used for `skimpy` must be allowed. If a keyword can't be used for the whole set, ask before generating anything.
-3. **Sidecars.** Give each image its own complete sidecar and prompt, with the next unused version numbers in order. Save each sidecar just before generating its image, so stopping early doesn't leave unused ones behind. Add `Image 2 of 5, made together on <YYYY-MM-DD>` to **Notes**, with that image's number, so the numbers still work in a later conversation.
-4. **Choosing.** List the images in the same order in the overview. When you ask which ones stay, say that you'll import those, and delete the other copies in `_incoming/images/` and their sidecars. Once the user has clearly chosen:
+3. **Sidecars.** Give each image its own complete sidecar and prompt, with the next version numbers not used in `pics/`, in order. Numbers of rejected images can be used again. Save each sidecar just before generating its image, so stopping early doesn't leave unused ones behind. Add `Image 2 of 5, made together on <YYYY-MM-DD>` to **Notes**, with that image's number, so the numbers still work in a later conversation.
+4. **Choosing.** List the images in the same order in the overview. When you ask which ones stay, say that you'll import those and move the others to `_rejected/` with their sidecars, and that they can add why, such as "keep 2 and 4, 1 has a weird hand". Reasons are optional, so don't ask for missing ones. Once the user has clearly chosen:
    - Import the ones that stay (section 4), and check them. Don't renumber them.
-   - Then follow the rules in `generate-image` for deleting each of the others, and delete its sidecar with it. Never delete a sidecar or image that was imported or existed before this request, and leave the profile as it is.
-   - If the set stopped early and the user doesn't want to continue, also delete the sidecar of any image in this set that wasn't made. Keep it if an image may have been made but couldn't be found, and tell the user.
+   - Then save each of the others as a rejected image (section 5). This replaces deleting them in `generate-image`. Include only images made for this request, and leave the profile as it is.
+   - If the set stopped early and the user doesn't want to continue, delete the sidecar of any image in this set that wasn't made. Keep it if an image may have been made but couldn't be found, and tell the user.
    - If the user wants to decide later, leave everything where it is.
 
 ## 4. Importing a generated image
@@ -208,3 +208,31 @@ Follow "Several images at once" in `../generate-image/SKILL.md`, and:
 9. Do not silently edit, crop, re-encode, or otherwise modify the image. Perform image transformations only when requested.
 
 Run `book-library check` and confirm it reports no problem for the image or its entity (see "Library check" in `../book-companion/library.md`). Report where the image and sidecar now live, any profile you created, and anything left unresolved (for example, a changed prompt whose final wording is unknown).
+
+## 5. Rejected images
+
+Rejected images and their prompts are kept in `_rejected/`, because they help improve the prompts and skills. Save one only once the user has clearly rejected it. If they ask you to delete it instead, follow the rules in step 6 of "Several images at once" in `../generate-image/SKILL.md`, and delete its sidecar only if no other image needs it.
+
+Run this from the library root, once for each image:
+
+```shell
+uv run --script <this skill's folder>/reject_image.py <path to the .prompt.md sidecar> <image in _incoming/images/>
+```
+
+- Add `--reason "<reason>"` only if the user gave one, and keep to what they said. Never guess it. Put flaws you noticed yourself in `--note "<note>"`.
+- The image must be named after its sidecar or listed in the sidecar's **Original image filename**. Add the filename there first if it's missing, but only once you know which sidecar it belongs to, as in section 4. If the image has no sidecar, leave it where it is and tell the user.
+- The script saves the image and sidecar together, and adds the date, reason, note and skill version to the saved sidecar. It gives each image its own folder, such as `_rejected/<path of the entity in books/>/valka-portrait-v05-3fa9c1d2/`. The code at the end comes from the image, so names don't clash. Then it removes the image from `_incoming/images/` and the sidecar from `pics/`.
+- The sidecar also stays in `pics/` if it has an imported image or other images in `_incoming/images/`. Add `--keep-sidecar` if the user wants to use the same prompt again. If the sidecar stays, remove the rejected image from its **Original image filename** and say in its **Notes** that the image was rejected. If no images are left, change its **Status** and the fields about the image back to how they were before it was made.
+- Imported images stay in the library, and the script refuses them. Never touch Codex's originals.
+- If the script fails, don't move or delete the files by hand. If it says the image was already saved, or that the old files couldn't be removed, compare them with the saved copies. The saved sidecar has a **Rejection** section added at the end. Tell the user what you found, and ask before removing anything.
+
+`_rejected/` has its own `.gitignore`, so its images don't make a Git repository bigger. That also means Git doesn't back them up.
+
+### Learning from them
+
+Look in `_rejected/` only when the user asks, such as to improve the prompts or this skill. Don't use it for continuity, variety or facts about the book.
+
+- Follow the spoiler rules. Before reading a saved prompt's other sections or opening its image, compare its **Depicts** and **Reading progress at preparation** with the current reading progress. If either is later or unknown, for example during a reread, ask the user first.
+- Compare each image with its prompt, and keep the user's reasons apart from the agent's notes. Look for the same problem in several images. One rejected image doesn't prove that its prompt is bad, and a missing reason says nothing about why it was rejected.
+- The skill version is from when the image was rejected, so the prompt may have been written with an older one. Check its **Prepared** date too.
+- Suggest changes, and make them only if the user agrees. Skills may be shared, so don't put anything from the user's books or library in them.

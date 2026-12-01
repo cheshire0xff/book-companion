@@ -10,3 +10,4 @@ dist/
 # The library is the user's own data and never belongs in this repo.
 /books/
 /_incoming/
+/_rejected/

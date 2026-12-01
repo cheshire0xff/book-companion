@@ -27,6 +27,7 @@ The library root is the folder the user works in: the one that holds `books/` an
 ├── _incoming/
 │   ├── epubs/
 │   └── images/
+├── _rejected/                         # rejected images; made by book-images, not in Git
 └── books/
     └── <author-slug>/
         └── <series-slug>/
@@ -63,6 +64,8 @@ The library root is the folder the user works in: the one that holds `books/` an
 - If a character or location appears in multiple books in a series, maintain one shared profile. Record which book and chapter support each fact. Do not use information from unread books to update the profile.
 - Use readable, lowercase, hyphen-separated slugs. Preserve the book's proper title and author spelling in metadata, even when the directory slug is simplified.
 - Never reorganize the entire library just to make it conform to this example. Respect existing structure and naming conventions once established.
+
+- `_rejected/` holds images the user rejected, with their prompts, in the same folders as in `books/`. Don't use it as a source for answers, profiles, new prompts or continuity. Open it only to save a rejected image, or when the user asks about rejected images or wants to learn from them (`book-images` section 5).
 
 ### Library check
 

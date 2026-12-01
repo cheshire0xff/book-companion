@@ -111,9 +111,15 @@ The agent writes the sidecar, then uses the `generate-image` skill, whose script
 
 Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
-To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never gives you several prompts to make by hand. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those, and deletes the other copies and their sidecars, but never Codex's originals.
+To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never gives you several prompts to make by hand. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those and saves the others as rejected images.
 
 For a single image, if you don't have Codex or it isn't signed in with ChatGPT, the agent gives you the prompt to use yourself.
+
+### Rejected images
+
+Tell the agent which image you don't want, and why if you like, for example: **`/book-companion:book-images Reject the new Valka image, the hand looks wrong.`** It moves the image and its sidecar to `_rejected/` and records the date, your reason, anything it noticed itself and the skill version. The sidecar also stays in `pics/` if another image uses it or you want to use the prompt again. This works for any image in `_incoming/images/` that has a sidecar, but not for imported ones.
+
+You can then ask the agent to look through them for problems that keep coming up, and suggest better prompts or skill rules. Otherwise, it doesn't use them. Each image gets its own folder, so nothing is overwritten. `_rejected/` isn't in Git, so back it up another way if you want to keep it safe.
 
 ## Book memory
 
@@ -175,7 +181,7 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt to generate-image
+│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt to generate-image, and reject_image.py, which saves rejected images
 │   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex) and contact_sheet.py (the numbered overview)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
@@ -197,6 +203,7 @@ Your library (your own folder, not part of this repository):
 ├── _incoming/
 │   ├── epubs/                  # EPUBs waiting to be imported
 │   └── images/                 # generated images waiting to be imported
+├── _rejected/                  # rejected images and their prompts; not in Git
 └── books/                      # organized library; created as needed
 ```
 

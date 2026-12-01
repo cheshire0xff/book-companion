@@ -44,8 +44,8 @@ Only do this with a tool you can run yourself. Never give the user several promp
    uv run --script <this skill's folder>/contact_sheet.py --output <temporary folder>/<new name>.jpg <image 1> <image 2> ...
    ```
 
-5. Give the user the overview's full path and a list with the same numbers. For each image, give its path, what makes it different and anything that's wrong with it. Ask which ones stay, and say that you'll delete the others. They can just answer with numbers, such as "keep 2 and 4", or with "all", "none" or "decide later".
-6. Delete the others only once the user has clearly chosen which ones stay. If they only say which ones they like, ask whether the rest should go. Delete only images made for this request. First, check that an identical original still exists, such as the one Codex keeps. If there isn't one, tell the user and ask again before deleting that image. Never delete Codex's originals.
+5. Give the user the overview's full path and a list with the same numbers. For each image, give its path, what makes it different and anything that's wrong with it. Ask which ones stay, and say that you'll delete the others. If the skill that uses this one keeps rejected images, as `book-images` does, say that instead. They can just answer with numbers, such as "keep 2 and 4", or with "all", "none" or "decide later".
+6. Delete the others only once the user has clearly chosen which ones stay. If they only say which ones they like, ask whether the rest should go. If the skill that uses this one keeps rejected images, follow its steps once they've chosen, and don't delete any. Otherwise, delete only images made for this request. First, check that an identical original still exists, such as the one Codex keeps. If there isn't one, tell the user and ask again before deleting that image. Never delete Codex's originals.
 
 ## Codex
 
