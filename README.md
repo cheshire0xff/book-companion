@@ -96,7 +96,7 @@ Add the word `skimpy` to a request to give a woman a more revealing fantasy outf
 ### Make it yourself
 
 1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
-2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
+2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It also checks earlier prompts, to keep the character or place consistent while varying the pose, framing, lighting and colors. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
 3. Copy the prompt into ChatGPT Images, or any other image generator, and generate the image.
 4. Download the image into `_incoming/images/` and keep its original filename.
 5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**

@@ -30,7 +30,7 @@ Do not automate an image generator's website or browser to submit prompts, extra
 
 1. Check the reading checkpoint: the front matter of the series' `reading-progress.md` (or the standalone book's). It bounds the research, and you record it in the sidecar.
 2. Retrieve relevant passages only from safe chapters, with `book-search` as described in `spoiler-rules.md`. When the image shows an earlier moment, narrow the search to that story point (`--to "volume 1 chapter 46"`).
-3. Check the entity's existing `description.md` and existing pictures/prompts for continuity. Compare each existing sidecar's recorded reading progress with this image's story point:
+3. Check the entity's existing `description.md` and existing pictures/prompts. Keep the entity's look consistent with them, but not the composition (see "Composition variety" below). Compare each existing sidecar's recorded reading progress with this image's story point:
    - An image prepared at an earlier point may lack details established since.
    - An image prepared at a later point may show details from after the moment this image depicts; do not carry those over.
    - A sidecar without recorded progress is unknown; treat it with the same caution.
@@ -53,7 +53,17 @@ The research for a prompt is most of an entity profile, so keep it. When the sub
 
 ### Facial variety
 
-When the book leaves facial features unspecified, vary the creative facial choices between characters (for example face shape, jaw, nose, brow, eye shape, lips, skin texture, signs of age) so portraits do not converge on one generic face. Before choosing, read the **Creative choices** sections of the other character prompt sidecars in the same series (the rest of each sidecar is not needed here) and avoid repeating their facial choices. Never change canon details to create variety, and list each such choice under **Creative choices** in the sidecar.
+When the book leaves facial features unspecified, vary the creative facial choices between characters (for example face shape, jaw, nose, brow, eye shape, lips, skin texture, signs of age) so portraits do not converge on one generic face. Before choosing, read the **Creative choices** sections of the other character prompt sidecars in the same series ("Composition variety" below also needs their prompts; the rest of each sidecar is not needed) and avoid repeating their facial choices. Never change canon details to create variety, and list each such choice under **Creative choices** in the sidecar.
+
+### Composition variety
+
+Continuity covers how an entity looks, not how each picture of it is composed. Vary the pose, framing, lighting and overall colors, so new images don't repeat earlier ones:
+
+- Before choosing, read the **Prompt** sections of the entity's own sidecars. For a character, also read those of the other character sidecars in the same series. Use them here only to see what to avoid repeating, and never carry over story details from them.
+- Follow anything the user asks for, and fit the story moment shown. Don't vary anything the user wants kept, such as when they ask for a new version of an image with only the background changed. Style is not part of this: keep the style the user wants.
+- Never change canon details, such as hair, eye or clothing colors, to create variety. Vary colors through the light and surroundings, and in details the book leaves open.
+- Keep hands simple and natural. A different pose doesn't need a complicated gesture.
+- List these choices under **Creative choices** in the sidecar, unless the book or the user decided them.
 
 ### No global visual style
 
