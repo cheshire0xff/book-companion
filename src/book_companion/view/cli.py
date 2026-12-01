@@ -2,9 +2,11 @@
 
 A small local web server renders each page when it is requested, so new images
 and edited notes show up on reload. It serves only what the library scan found
-(entity notes and pictures, book notes, series notes); never book text, EPUBs or
-anything outside the library. Memory notes for books past the recorded reading
-progress are hidden behind a click-through spoiler warning.
+(entity notes and pictures, book notes, series notes, and with --rejected the
+rejected images and their prompts); never book text, EPUBs or anything outside the
+library. Memory notes for books past the recorded reading
+progress are hidden behind a click-through spoiler warning. The only file it changes
+is an entity's favorite.txt, when the user chooses a favorite image.
 
 Modules: scan (what the library holds), pages and layout (HTML), themes (color
 palettes), assets (static files), app (routing), web (request and response
@@ -43,6 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "(default: the current folder)")
     parser.add_argument("--port", type=_port, default=DEFAULT_PORT,
                         help=f"port to serve on (default: {DEFAULT_PORT}; 0 picks a free one)")
+    parser.add_argument("--rejected", action="store_true",
+                        help="also show the rejected images in _rejected/, with their prompts "
+                             "and why they were rejected")
     parser.add_argument("--no-browser", action="store_true",
                         help="only print the address; don't open a browser")
     return parser
@@ -57,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
             raise BookError(f"{root} has no books/ folder. Run book-view in your library "
                             "folder, or pass the library's path.")
         try:
-            server = make_server(App(root), args.port)
+            server = make_server(App(root, args.rejected), args.port)
         except OSError as exc:
             raise BookError(f"Could not serve on port {args.port}: {exc.strerror or exc}. "
                             "Choose another with --port.") from exc

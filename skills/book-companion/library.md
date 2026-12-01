@@ -46,6 +46,7 @@ The library root is the folder the user works in: the one that holds `books/` an
             ├── characters/
             │   └── <character-slug>/
             │       ├── description.md
+            │       ├── favorite.txt           # optional: the filename of the user's favorite image
             │       └── pics/
             │           ├── <image-name>-v01.png
             │           └── <image-name>-v01.prompt.md
@@ -65,6 +66,7 @@ The library root is the folder the user works in: the one that holds `books/` an
 - Use readable, lowercase, hyphen-separated slugs. Preserve the book's proper title and author spelling in metadata, even when the directory slug is simplified.
 - Never reorganize the entire library just to make it conform to this example. Respect existing structure and naming conventions once established.
 
+- An entity's `favorite.txt` holds only the filename of one image in its `pics/`, such as `valka-portrait-v01.png`. `book-view` shows that image first and uses it as the thumbnail, and the user can choose it there. Write or replace the file only when they ask you to set a favorite, and delete it only when they ask you to remove one. If the image is renamed, update it.
 - `_rejected/` holds images the user rejected, with their prompts, in the same folders as in `books/`. Don't use it as a source for answers, profiles, new prompts or continuity. Open it only to save a rejected image, or when the user asks about rejected images or wants to learn from them (`book-images` section 5).
 
 ### Library check

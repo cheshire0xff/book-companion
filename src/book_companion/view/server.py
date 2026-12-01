@@ -45,6 +45,15 @@ def make_server(app: App, port: int) -> ThreadingHTTPServer:
                 self._send(Response(413, b"Request body too large"))
                 return
             body = self.rfile.read(length) if length else b""
+            # Other websites must not be able to read pages here, by pointing their own
+            # hostname at this server, or to send forms. Browsers report both in headers.
+            origins = _origins(server.server_port)
+            if f"http://{self.headers.get('Host')}" not in origins:
+                self._send(Response(403, b"Open book-view at the address it printed"))
+                return
+            if self.command == "POST" and self.headers.get("Origin") not in origins:
+                self._send(Response(403, b"Forms work only on book-view's own pages"))
+                return
             request = Request.parse(self.command, self.path, self.headers.get("Cookie"), body)
             try:
                 response = app.handle(request)
@@ -68,4 +77,11 @@ def make_server(app: App, port: int) -> ThreadingHTTPServer:
         def log_message(self, format: str, *args: Any) -> None:
             pass  # keep the terminal quiet; errors are shown in the browser
 
-    return _Server((HOST, port), Handler)
+    server = _Server((HOST, port), Handler)
+    return server
+
+
+def _origins(port: int) -> set[str]:
+    """What browsers call this server's site; they leave out port 80, HTTP's default."""
+    suffix = "" if port == 80 else f":{port}"
+    return {f"http://{host}{suffix}" for host in (HOST, "localhost")}

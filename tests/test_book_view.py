@@ -3,25 +3,37 @@
 from __future__ import annotations
 
 import http.client
+import os
 import threading
 import urllib.request
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 import pytest
 
+import reject_image
+from book_companion.core import layout
+from book_companion.view import cli, pages
 from book_companion.view.app import PALETTE_COOKIE, App
 from book_companion.view.cli import main
 from book_companion.view.layout import PALETTE_PATH
-from book_companion.view.server import make_server
+from book_companion.view.server import _origins, make_server
 from book_companion.view.themes import DEFAULT_PALETTE, PALETTES
 from book_companion.view.web import Request, Response
+from reject_image import Rejection
 
 PNG = b"\x89PNG\r\n\x1a\nfake png"
 SERIES = "/books/jane-doe/night-saga/"
 MIRA = SERIES + "characters/mira-vale/"
+REJECTED = "/_rejected/jane-doe/night-saga/"
+REJECTED_MIRA = REJECTED + "characters/mira-vale/"
+REJECTED_PNG = PNG + b" rejected"
+FAVORITE_FORM = {"image": f"{MIRA}pics/mira-portrait-v01.png", "favorite": "yes"}
+OLD_DATE = (1_000_000_000, 1_000_000_000)  # for os.utime: a file date in 2001
 
 
 def write(path: Path, text: str) -> None:
@@ -121,6 +133,97 @@ def test_entity_page_shows_images_prompts_and_description(library: Path) -> None
     assert "&lt;script&gt;" in html and "<script>" not in html
 
 
+def test_newest_image_comes_first_unless_there_is_a_favorite(library: Path) -> None:
+    mira = library / "books" / "jane-doe" / "night-saga" / "characters" / "mira-vale"
+    v01, v03 = (mira / "pics" / f"mira-portrait-{version}.png" for version in ("v01", "v03"))
+    v03.write_bytes(PNG)
+    os.utime(v03, OLD_DATE)  # older than v01, even though its name sorts after it
+    old, new = (f'src="{MIRA}pics/{path.name}"' for path in (v03, v01))
+
+    def check_order(first: str, second: str) -> None:
+        for url in ("/", SERIES):
+            html = page(library, url)
+            assert first in html and second not in html
+        html = page(library, MIRA)
+        assert html.index(first) < html.index(second)
+
+    check_order(new, old)
+    write(mira / "favorite.txt", "mira-portrait-v03.png\n")
+    check_order(old, new)
+    write(mira / "favorite.txt", "not-there.png\n")
+    check_order(new, old)
+    os.utime(v01, OLD_DATE)  # with the same date, the last filename comes first
+    check_order(old, new)
+
+
+def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
+    mira = library / "books" / "jane-doe" / "night-saga" / "characters" / "mira-vale"
+    favorite = mira / "favorite.txt"
+    (mira / "pics" / "zoë & co.png").write_bytes(PNG)
+    v01, zoe = f"{MIRA}pics/mira-portrait-v01.png", f"{MIRA}pics/zoë & co.png"
+    assert page(library, MIRA).count("☆ Make favorite") == 2
+
+    def choose(image: str, choice: str) -> None:
+        response = post(library, pages.FAVORITE_PATH, {"image": image, "favorite": choice})
+        assert (response.status, response.header("Location")) == (303, MIRA)
+
+    for image, name in ((v01, "mira-portrait-v01.png"), (zoe, "zoë & co.png")):
+        for _ in range(2):  # a double click changes nothing more
+            choose(image, "yes")
+            assert favorite.read_text(encoding="utf-8") == f"{name}\n"
+        html = page(library, MIRA)
+        assert html.count("☆ Make favorite") == html.count("★ Favorite") == 1
+        assert (f'value="{escape(image)}"><button name="favorite" value="no"') in html
+    choose(v01, "no")  # from an old tab, where v01 is still the favorite
+    assert favorite.is_file()
+    for _ in range(2):
+        choose(zoe, "no")
+        assert not favorite.exists()
+
+
+@pytest.mark.parametrize("content", [
+    "mira-portrait-v01.png".encode("utf-16"), "zoë.png".encode("cp1252")])
+def test_unreadable_favorite_is_ignored_and_can_be_replaced(library: Path,
+                                                            content: bytes) -> None:
+    favorite = library / "books/jane-doe/night-saga/characters/mira-vale/favorite.txt"
+    favorite.write_bytes(content)
+    for url in ("/", SERIES, MIRA, f"{MIRA}pics/mira-portrait-v01.png"):
+        get(library, url)
+    assert "★ Favorite" not in page(library, MIRA)
+    assert post(library, pages.FAVORITE_PATH, FAVORITE_FORM).status == 303
+    assert favorite.read_text(encoding="utf-8") == "mira-portrait-v01.png\n"
+    assert "★ Favorite" in page(library, MIRA)
+
+
+def test_favorite_can_change_while_other_requests_run(library: Path) -> None:
+    app = App(library)  # shared, like on the server
+    add, remove = (
+        Request.parse("POST", pages.FAVORITE_PATH,
+                      body=urlencode({**FAVORITE_FORM, "favorite": choice}).encode())
+        for choice in ("yes", "no"))
+    view = Request.parse("GET", MIRA)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for _ in range(25):
+            assert app.handle(add).status == 303
+            requests = [view, remove, view, remove, view, view]  # a double click, and images
+            statuses = [response.status for response in pool.map(app.handle, requests)]
+            assert statuses == [200, 303, 200, 303, 200, 200]
+            assert not list(library.rglob("favorite.txt"))
+
+
+@pytest.mark.parametrize("form", [
+    {},
+    {"image": f"{MIRA}pics/mira-portrait-v01.png"},
+    {"image": f"{MIRA}pics/mira-portrait-v01.png", "favorite": "maybe"},
+    {"image": f"{MIRA}pics/not-there.png", "favorite": "yes"},
+    {"image": f"{MIRA}pics/mira-portrait-v01.prompt.md", "favorite": "yes"},
+    {"image": f"{MIRA}pics/../pics/mira-portrait-v01.png", "favorite": "yes"},
+])
+def test_only_images_the_scan_found_can_be_favorites(library: Path, form: dict[str, str]) -> None:
+    assert post(library, pages.FAVORITE_PATH, form).status == 400
+    assert not list(library.rglob("favorite.txt"))
+
+
 def test_images_are_served_with_their_type(library: Path) -> None:
     png = get(library, MIRA + "pics/mira-portrait-v01.png")
     assert (png.content_type, png.body) == ("image/png", PNG)
@@ -200,6 +303,172 @@ def test_other_methods_are_refused(library: Path) -> None:
     assert post(library, SERIES, {}).status == 405
 
 
+# Rejected images
+
+
+def reject(library: Path, monkeypatch: pytest.MonkeyPatch, rejection: Rejection) -> str:
+    """Reject an image of Mira with the book-images script; return its folder's URL."""
+    monkeypatch.chdir(library)
+    monkeypatch.setattr(reject_image, "skill_version", lambda: "abc1234")
+    image = Path("_incoming", "images", "mira-portrait-v02.png")
+    image.parent.mkdir(parents=True)
+    image.write_bytes(REJECTED_PNG)
+    pics = Path("books", "jane-doe", "night-saga", "characters", "mira-vale", "pics")
+    folder, _ = reject_image.reject(pics / "mira-portrait-v02.prompt.md", image, rejection)
+    return f"/{folder.as_posix()}/"
+
+
+def respond_with_rejected(root: Path, url: str) -> Response:
+    return App(root, rejected=True).handle(Request.parse("GET", url))
+
+
+def page_with_rejected(root: Path, url: str) -> str:
+    response = respond_with_rejected(root, url)
+    assert response.status == 200, url
+    return response.body.decode("utf-8")
+
+
+def test_the_script_saves_rejected_images_where_the_viewer_looks() -> None:
+    assert str(reject_image.REJECTED) == layout.REJECTED
+
+
+def test_rejected_images_are_hidden_by_default(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = reject(library, monkeypatch, Rejection())
+    for url in ("/", SERIES, MIRA):
+        assert "rejected" not in page(library, url).lower()
+    for url in (REJECTED, REJECTED_MIRA, folder + "image.png", folder + "prompt.md"):
+        assert respond(library, url).status == 404
+
+
+def test_rejected_images_have_their_own_section_below_the_books(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = reject(library, monkeypatch, Rejection())
+    books, section = page_with_rejected(library, "/").split('<h2 id="rejected">')
+    assert "Lone Star" in books and "_rejected" not in books
+    assert "Lone Star" not in section  # it has no rejected images
+    assert f'href="{REJECTED}"' in section and "The Night Saga" in section
+    assert "1 rejected image<" in section and ">1 character<" in section
+    assert f'src="{folder}image.png"' in section
+
+
+def test_rejected_images_are_organized_like_the_library(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = reject(library, monkeypatch, Rejection())
+    tower = library / "_rejected/jane-doe/night-saga/locations/black-tower"
+    for name in ("tower-v01-12345678", "tower-v02-12345678"):
+        (tower / name).mkdir(parents=True)
+        (tower / name / "image.png").write_bytes(PNG)
+    os.utime(tower / "tower-v02-12345678" / "image.png", OLD_DATE)
+
+    html = page_with_rejected(library, REJECTED)
+    assert "<h1>The Night Saga</h1>" in html
+    characters, locations = html.split('<h2 id="characters">')[1].split('<h2 id="locations">')
+    assert f'<a class="card" href="{REJECTED_MIRA}">' in characters
+    assert "Mira Vale" in characters and "1 rejected image<" in characters
+    assert f'<a class="card" href="{REJECTED}locations/black-tower/">' in locations
+    assert "Black Tower" in locations and "2 rejected images<" in locations
+    assert "tower-v01-" in locations and "tower-v02-" not in locations  # the newest image
+    assert Path(folder).name + " ·" not in html  # the details are on the entities' own pages
+
+    entity = page_with_rejected(library, REJECTED_MIRA)
+    assert "<h1>Mira Vale</h1>" in entity and "tower" not in entity
+    for link in ('"/"', '"/#rejected"', f'"{REJECTED}"', f'"{REJECTED}#characters"'):
+        assert f"<a href={link}>" in entity  # the breadcrumbs
+    assert f'<a class="pill" href="{SERIES}">' in html  # the links back to the normal pages
+    assert f'<a class="pill" href="{MIRA}">' in entity
+
+
+def test_rejected_entity_page_shows_why_and_the_prompt(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rejection = Rejection(reason="Hand: looks <b>wrong</b>", note="Six fingers")
+    folder = reject(library, monkeypatch, rejection)
+    html = page_with_rejected(library, REJECTED_MIRA)
+    assert f'<img src="{folder}image.png"' in html
+    assert f"{Path(folder).name} · rejected 20" in html
+    assert "<dt>Your reason</dt><dd>Hand: looks &lt;b&gt;wrong&lt;/b&gt;</dd>" in html
+    assert "<dt>Agent&#x27;s notes</dt><dd>Six fingers</dd>" in html
+    assert "<dt>Skill version when rejected</dt><dd>abc1234</dd>" in html
+    assert "Mira, armored" in html
+    assert "<h2>Rejection</h2>" not in html  # shown above the prompt instead
+
+    image = respond_with_rejected(library, folder + "image.png")
+    assert (image.status, image.content_type, image.body) == (200, "image/png", REJECTED_PNG)
+    for url in (folder, folder + "prompt.md", "/_rejected/", "/_rejected/.gitignore"):
+        assert respond_with_rejected(library, url).status == 404
+
+
+def test_entity_page_links_to_its_rejected_images(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = reject(library, monkeypatch, Rejection())
+    html = page_with_rejected(library, MIRA)
+    assert f'href="{REJECTED_MIRA}">1 rejected image</a>' in html
+    assert folder not in html  # the images themselves are only on the other page
+    tower = page_with_rejected(library, SERIES + "locations/black-tower/")
+    assert "rejected image" not in tower
+
+
+def test_rejected_images_of_renamed_or_removed_books_are_still_shown(library: Path) -> None:
+    book = library / "_rejected" / "john-roe" / "standalone" / "old-book"
+    folder = book / "entities" / "characters" / "zoë" / "zoë-v01-12345678"
+    folder.mkdir(parents=True)
+    (folder / "image.webp").write_bytes(b"WEBP")
+    write(folder / "prompt.md", "# Image prompt: no rejection details\n")
+    url = quote("/_rejected/john-roe/standalone/old-book/")
+    home = page_with_rejected(library, "/")
+    assert f'href="{url}"' in home and "Old Book" in home and "John Roe" in home
+    entity_url = url + quote("entities/characters/zoë/")
+    html = page_with_rejected(library, url)
+    assert f'href="{entity_url}"' in html and "Zoë" in html
+    entity = page_with_rejected(library, entity_url)
+    assert "<h1>Zoë</h1>" in entity
+    assert "no rejection details" in entity and "<dl>" not in entity
+    assert 'class="pill"' not in html + entity  # no links to normal pages, as there are none
+    image = respond_with_rejected(library, quote(f"/{folder.relative_to(library).as_posix()}"
+                                                 "/image.webp"))
+    assert (image.status, image.body) == (200, b"WEBP")
+
+
+def test_no_rejected_images(library: Path) -> None:
+    assert "No rejected images." in page_with_rejected(library, "/")
+    # If reject_image.py is stopped partway, it can leave a temporary folder behind.
+    unfinished = library / "_rejected" / "tmp-12345678"
+    unfinished.mkdir(parents=True)
+    (unfinished / "image.png").write_bytes(PNG)
+    assert "No rejected images." in page_with_rejected(library, "/")
+
+
+def test_rejected_images_are_shown_even_without_books(tmp_path: Path) -> None:
+    (tmp_path / "books").mkdir()
+    folder = tmp_path / "_rejected" / "jane-doe" / "night-saga" / "objects" / "ring" / "ring-v01-1"
+    folder.mkdir(parents=True)
+    (folder / "image.png").write_bytes(PNG)
+    home = page_with_rejected(tmp_path, "/")
+    assert "No books yet" in home and f'href="{REJECTED}"' in home
+    entity = page_with_rejected(tmp_path, REJECTED + "objects/ring/")
+    assert "ring-v01-1" in entity and "Prompt" not in entity  # it has no prompt.md
+
+
+@pytest.mark.parametrize("options, expected", [([], False), (["--rejected"], True)])
+def test_the_command_shows_rejected_images_only_when_asked(
+    library: Path, monkeypatch: pytest.MonkeyPatch, options: list[str], expected: bool
+) -> None:
+    apps: list[App] = []
+
+    def stop(app: App, port: int) -> ThreadingHTTPServer:
+        apps.append(app)
+        raise OSError("not starting a server in this test")
+
+    monkeypatch.setattr(cli, "make_server", stop)
+    assert main([str(library), "--no-browser", *options]) == 2
+    assert [app.rejected for app in apps] == [expected]
+
+
 # Static files and palettes
 
 
@@ -265,16 +534,60 @@ def test_server_serves_pages(server: ThreadingHTTPServer) -> None:
         assert "The Night Saga" in reply.read().decode("utf-8")
 
 
-def test_server_accepts_the_palette_form(server: ThreadingHTTPServer) -> None:
+def send_form(server: ThreadingHTTPServer, path: str, form: dict[str, str],
+              origin: str | None) -> http.client.HTTPResponse:
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    if origin is not None:
+        headers["Origin"] = origin.replace("PORT", str(server.server_port))
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
     try:
-        connection.request("POST", PALETTE_PATH, urlencode({"palette": "graphite", "next": "/"}),
-                           {"Content-Type": "application/x-www-form-urlencoded"})
+        connection.request("POST", path, urlencode(form), headers)
         reply = connection.getresponse()
-        assert reply.status == 303
-        assert (reply.getheader("Set-Cookie") or "").startswith(f"{PALETTE_COOKIE}=graphite;")
+        reply.read()
+        return reply
     finally:
         connection.close()
+
+
+@pytest.mark.parametrize("origin", ["http://127.0.0.1:PORT", "http://localhost:PORT"])
+def test_server_accepts_its_own_forms(server: ThreadingHTTPServer, library: Path,
+                                      origin: str) -> None:
+    reply = send_form(server, PALETTE_PATH, {"palette": "graphite", "next": "/"}, origin)
+    assert reply.status == 303
+    assert (reply.getheader("Set-Cookie") or "").startswith(f"{PALETTE_COOKIE}=graphite;")
+    assert send_form(server, pages.FAVORITE_PATH, FAVORITE_FORM, origin).status == 303
+    assert len(list(library.rglob("favorite.txt"))) == 1
+
+
+@pytest.mark.parametrize("origin", [
+    None, "null", "https://evil.example", "http://evil.example:PORT", "http://127.0.0.1:1",
+    "http://127.0.0.1", "https://127.0.0.1:PORT"])
+def test_server_refuses_forms_from_other_sites(server: ThreadingHTTPServer, library: Path,
+                                               origin: str | None) -> None:
+    assert send_form(server, pages.FAVORITE_PATH, FAVORITE_FORM, origin).status == 403
+    assert not list(library.rglob("favorite.txt"))
+
+
+@pytest.mark.parametrize("host, status", [
+    ("127.0.0.1:PORT", 200), ("localhost:PORT", 200),
+    ("evil.example:PORT", 403), ("evil.example", 403), ("127.0.0.1:1", 403), ("", 403)])
+def test_server_answers_only_at_its_own_address(server: ThreadingHTTPServer, host: str,
+                                                status: int) -> None:
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+    try:
+        for url in ("/", f"{MIRA}pics/mira-portrait-v01.png"):
+            connection.request("GET", url,
+                               headers={"Host": host.replace("PORT", str(server.server_port))})
+            reply = connection.getresponse()
+            body = reply.read()
+            assert reply.status == status
+            assert status == 200 or body == b"Open book-view at the address it printed"
+    finally:
+        connection.close()
+
+
+def test_own_site_has_no_port_on_the_default_one() -> None:
+    assert _origins(80) == {"http://127.0.0.1", "http://localhost"}
 
 
 def test_main_rejects_a_folder_without_books(tmp_path: Path,

@@ -1,6 +1,6 @@
 ---
 name: book-images
-description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, when choosing which of several generated images stay, when rejecting an image or learning from rejected ones to improve prompts, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
+description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, when choosing which of several generated images stay or which image is the favorite, when rejecting an image or learning from rejected ones to improve prompts, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
 argument-hint: "<entity and image type, 'generate' to have the agent make it, a number to generate that many different images (as in '5 Valka'), or 'import'; add 'modern' for fan art in present-day clothes, or 'skimpy' for a revealing outfit (adult women only)>"
 ---
 
