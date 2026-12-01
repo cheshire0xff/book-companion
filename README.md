@@ -2,12 +2,13 @@
 
 [![CI](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml)
 
-A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). Five skills handle the work:
+A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). Six skills handle the work:
 
 | Skill | Use it for |
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
 | `/book-companion:book-images` | Preparing image prompts, optionally generating the images, and importing them |
+| `/book-companion:generate-image` | Making images with Codex or another tool (optional); book-images uses it, and it can make other images too |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
@@ -34,7 +35,7 @@ The tools and the library are separate. You install the plugin and the `book-sea
 
 4. **Create your library:** an empty folder with `_incoming/epubs/` and `_incoming/images/` inside. Open that folder in VS Code (or start `claude` in it). The skills treat the current folder as the library. Keeping it in a private git repository is a good way to back it up; never publish it, since it holds your books.
 
-**Other agents.** The skills follow the [Agent Skills](https://agentskills.io) format and refer to their own files by paths relative to the skill folder, so other agents that support skills can use them too. For GitHub Copilot in VS Code, put the five folders from `skills/` in `~/.copilot/skills/` (copies, or junctions to a clone so updates apply), or in your library's `.github/skills/`. Install `book-search` the same way as above. Don't also put them in `~/.claude/skills/` if you use the Claude Code plugin, or Claude Code loads them twice.
+**Other agents.** The skills follow the [Agent Skills](https://agentskills.io) format and refer to their own files by paths relative to the skill folder, so other agents that support skills can use them too. For GitHub Copilot in VS Code, put the six folders from `skills/` in `~/.copilot/skills/` (copies, or junctions to a clone so updates apply), or in your library's `.github/skills/`. Install `book-search` the same way as above. Don't also put them in `~/.claude/skills/` if you use the Claude Code plugin, or Claude Code loads them twice.
 
 ## Import a book
 
@@ -88,9 +89,9 @@ A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--
 
 The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
 
-Add the word `modern` to a request for fan art of a character in present-day clothes. It works for any character, is still spoiler-safe, and is marked as not canon. Like `skimpy` below, it applies only to that image, and you can use both together if the `skimpy` rules allow it.
+Add the word `modern` to a request for fan art of a character in present-day clothes. It works for any character, is still spoiler-safe, and is marked as not canon. Like `skimpy` below, it applies only to that request, and you can use both together if the `skimpy` rules allow it.
 
-Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that image, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
+Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that request, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
 
 ### Make it yourself
 
@@ -106,11 +107,13 @@ The agent matches the filename to the prepared prompt sidecar, moves or renames 
 
 Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
 
-The agent writes the sidecar, then runs `skills/book-images/generate_image.py`, which has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt.
+The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt.
 
 Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
-Without Codex, or if it isn't signed in with ChatGPT, the agent gives you the prompt to use yourself.
+To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never gives you several prompts to make by hand. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those, and deletes the other copies and their sidecars, but never Codex's originals.
+
+For a single image, if you don't have Codex or it isn't signed in with ChatGPT, the agent gives you the prompt to use yourself.
 
 ## Book memory
 
@@ -172,7 +175,8 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/            # SKILL.md + generate_image.py, which makes an image with Codex (optional)
+│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt to generate-image
+│   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex) and contact_sheet.py (the numbered overview)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books

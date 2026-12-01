@@ -1,7 +1,7 @@
 ---
 name: book-images
-description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
-argument-hint: "<entity and image type, 'generate' to have the agent make it, or 'import'; add 'modern' for fan art in present-day clothes, or 'skimpy' for a revealing outfit (adult women only)>"
+description: "Use when preparing a spoiler-safe image-generation prompt for a character, location, faction, object or scene in the user's book library, when generating (drawing, making) that image with Codex (optional) or another tool the user chooses, when importing a generated image from _incoming/images/ into the library, when choosing which of several generated images stay, or when recording which model made an image and what it cost. Do not use for developing or modifying the Book Companion application or its scripts."
+argument-hint: "<entity and image type, 'generate' to have the agent make it, a number to generate that many different images (as in '5 Valka'), or 'import'; add 'modern' for fan art in present-day clothes, or 'skimpy' for a revealing outfit (adult women only)>"
 ---
 
 # Book Images
@@ -18,7 +18,7 @@ Before starting, read both shared rule files:
 Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is imported from `_incoming/images/` (section 4). The workflow doesn't depend on any one image generator. In between, the image is made in one of two ways:
 
 - **By the user, in any image generator.** This is the default, and always works. They paste the prompt into the generator they use (ChatGPT Images, unless they say otherwise), download the image into `_incoming/images/`, and ask you to import it. You cannot access their account, gallery or browser downloads.
-- **By you, with a tool you can run**, only when the user asks you to generate, draw or make the image (section 3). This is optional. Use the tool the user chooses. If they don't choose one, use Codex if they have it; otherwise give them the prompt.
+- **By you, with a tool you can run**, only when the user asks you to generate, draw or make the image, or asks for a number of images (section 3). This is optional. Use the tool the user chooses. If they don't choose one, use Codex if they have it; otherwise give them the prompt.
 
 If it isn't clear whether they want the image or only the prompt, prepare the prompt and ask whether they'd like you to generate it.
 
@@ -41,7 +41,7 @@ Do not automate an image generator's website or browser to submit prompts, extra
 8. Avoid adding plot spoilers through costumes, injuries, relationships, locations, props, transformations, or character states that occur after the checkpoint.
 9. Write a self-contained prompt in plain language, without syntax that only some image generators understand, unless the user asks for it. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
 10. Do not include contradictory requirements. Prioritize the details that matter most to the requested composition.
-11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. The image generator receives them with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**.
+11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. The image generator receives them with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**. Codex can use up to 5.
 
 ### Entity profile
 
@@ -65,7 +65,7 @@ There is no mandatory art style for a book or series. A fictional universe may c
 
 ### The `modern` keyword
 
-This is off by default. Use it only when the user's request for that image uses `modern` to ask for fan art, or asks in other words for a character in present-day clothes. It never carries over to another image. "Modern" describing an art style, as in "modern anime", doesn't turn it on. It shows book characters of any gender as fan art, in present-day clothes and, unless the user wants another setting, a present-day place.
+This is off by default. Use it only when the user's request uses `modern` to ask for fan art, or asks in other words for a character in present-day clothes. It applies to every image in that request, and never carries over to another request. "Modern" describing an art style, as in "modern anime", doesn't turn it on. It shows book characters of any gender as fan art, in present-day clothes and, unless the user wants another setting, a present-day place.
 
 - **Still the same character.** Keep their canon looks at the story point the image is based on, such as their face, hair, build, apparent age, tattoos, scars and any non-human features. Choose clothes that suit their personality, age and interests, with nods to the book where they fit. Modern clothes don't turn on `skimpy`: without that keyword, choose everyday clothes that aren't revealing.
 - **Still spoiler-safe.** The reading checkpoint and story point still apply, including to clothes, props, places, companions and nods to the book.
@@ -74,7 +74,7 @@ This is off by default. Use it only when the user's request for that image uses 
 
 ### The `skimpy` keyword
 
-This is off by default. Use it only when the user puts the word `skimpy` in their request for that image. It never carries over to another image, and earlier images or style preferences don't turn it on. It gives a woman a more revealing outfit, like a confident fantasy heroine's: for example a fitted bodice or corset, a low neckline, bare shoulders, a bare midriff or a high slit.
+This is off by default. Use it only when the user puts the word `skimpy` in their request. It applies to every image in that request, but never carries over to another request, and earlier images or style preferences don't turn it on. It gives a woman a more revealing outfit, like a confident fantasy heroine's: for example a low neckline, bare shoulders, a bare midriff or a high slit.
 
 - **Women only.** Everyone else in the image is dressed as usual. If the image has no woman it can apply to, say so and prepare it without the keyword.
 - **Adults only.** Use it only if the book, up to the checkpoint, clearly shows that she is at least 18 at the moment depicted. Being married, having a job or title, or counting as an adult in her culture is not enough. Don't use it if her age is unclear, or if the book describes her as a girl, a teenager or young-looking, whatever her stated age. Don't make her older to get around this, and don't judge her age from a picture. If it can't be used, say so without spoilers and offer the usual version. Otherwise, record the evidence under **Source-backed details**, say in the prompt that she is an adult woman, and give her a mature face and adult proportions.
@@ -143,46 +143,52 @@ When handing over a prompt for the user to paste, present it paste-ready, say wh
 
 Do not imply that the image generator sends the image directly into the workspace, and be explicit that the image has not been generated yet.
 
-## 3. Generating the image yourself (optional)
+## 3. Generating images yourself (optional)
 
-A request to generate an image covers one image, unless the user asks for more. Never make another or switch to another tool without asking, even when the first image has mistakes or the run fails.
+First read `../generate-image/SKILL.md` and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that file is missing, you can't generate images: tell the user. For a single image, give them the prompt to paste instead (section 2).
 
 1. Save the sidecar first. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar.
-2. Generate the image as described below for the tool, using the sidecar's prompt word for word. If it fails, report the error and stop. Say so if it may still have made an image or used the user's limits, credits or money.
+2. Generate the image from the sidecar's prompt, word for word. With Codex, use the script below. With another tool, save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension. If that name is taken, add `-take2`, `-take3` and so on. Never overwrite a file. If Codex isn't installed or isn't signed in with ChatGPT, tell the user. For a single image, give them the prompt to paste instead (section 2).
 3. Update the sidecar:
    - **Status**: `image generated with <tool>; not yet imported`
    - **Original image filename**: the name of the file in `_incoming/images/`. If there are several takes, list them all.
-   - **Image model** and **Cost**: what the tool reports for this image, or what the user tells you. Otherwise, `not reported (<tool>)`. For Codex, see below.
-4. Look at the image and compare it with the prompt, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
-5. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them.
+   - **Image model** and **Cost**: what the tool reports for this image, or what the user tells you. Otherwise, `not reported (<tool>)`. For Codex, write `not reported (Codex's built-in image tool)` and `Codex limits or credits of the user's ChatGPT plan; amount not reported`.
+   - **Notes**, for Codex: where it keeps the original, as `Codex original: generated_images/<session>/<file>`. That folder is in `~/.codex/` or `$CODEX_HOME/`.
+4. Look at the image and compare it with the prompt and any reference pictures, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
+5. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Leave images they don't want where they are, unless they ask you to move or delete them. For several images at once, see below.
 
-### Codex
+### With Codex
 
-Codex has a built-in image tool that works with the user's ChatGPT login, without an API key. Each image uses their plan's Codex limits, and may use their credits once those run out. It is optional: if the script says that Codex isn't installed or isn't signed in with ChatGPT, nothing was generated or used. Don't install it or sign in. Tell the user, and give them the prompt to paste instead (section 2).
-
-Run the script from the library root, and allow up to 10 minutes:
+Run this from the library root, and allow up to 10 minutes:
 
 ```shell
-uv run --script <this skill's folder>/generate_image.py <path to the .prompt.md sidecar>
+uv run --script <this skill's folder>/generate_book_image.py <path to the .prompt.md sidecar>
 ```
 
-- Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order.
-- The script runs Codex once and tells it to use the sidecar's prompt word for word. It gives Codex only the prompt, its own instructions and copies of those pictures without their library names; Codex adds its usual context, such as the path of the temporary folder it runs in. The script removes API keys from Codex's environment.
-- It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of the original, which Codex keeps. More images from the same prompt get `-take2`, `-take3` and so on.
-- After a timeout, or an error about the number of images, Codex may still have made an image. Look only in the folder the error names, or for a timeout, for new files in `~/.codex/generated_images/` (or `$CODEX_HOME/generated_images/`). Other Codex sessions save there too, so don't assume a new image is this one.
-- Record **Image model** as `not reported (Codex's built-in image tool)`, and **Cost** as `Codex limits or credits of the user's ChatGPT plan; amount not reported`.
+- Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order (up to 5).
+- The script passes the sidecar's exact prompt and these pictures to the `generate-image` script, which runs Codex once. It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of Codex's original. More images from the same prompt get `-take2`, `-take3` and so on.
 
-### Another tool
+### Several images at once
 
-Use another tool only if the user chooses it, and use it the way they tell you.
+A number of images in the request, as in `5 Valka skimpy`, means generating that many different images of that subject. A number that's part of something else, such as `chapter 46` or `v02`, doesn't count.
 
-- Before its first image, tell the user what will be sent and where, and what it may cost, as far as you know. Go ahead only once they agree. Installing anything needs their permission, and credentials never go in the library.
-- Send only the prompt and any pictures they agreed to. Save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension. If that name is taken, add `-take2`, `-take3` and so on. Never overwrite a file.
+This works only if you can generate the images yourself. Check that first, as `generate-image` says, before you research anything or write any files. If you can't, say so and offer one prompt for a single image. Don't prepare several for the user to make and import by hand.
+
+Follow "Several images at once" in `../generate-image/SKILL.md`, and:
+
+1. **Plan.** Research the subject once, and read all its existing sidecars. Keep its canon details, the style and everything else the user asked for in every image. Show a character with the same face every time, so use the same facial choices in every prompt. Vary what the book and the user leave open. Every image must differ from each of the others in at least three of these: story moment or setting, outfit, pose, expression, framing, lighting and colors. Don't repeat the subject's existing images either. Keep hands simple, even when you vary the pose. Check the spoiler rules for each image's own story point.
+2. **Keywords.** Any keywords in the request apply to all of its images. Check every rule for each image, and record the evidence in each sidecar. For example, every moment used for `skimpy` must be allowed. If a keyword can't be used for the whole set, ask before generating anything.
+3. **Sidecars.** Give each image its own complete sidecar and prompt, with the next unused version numbers in order. Save each sidecar just before generating its image, so stopping early doesn't leave unused ones behind. Add `Image 2 of 5, made together on <YYYY-MM-DD>` to **Notes**, with that image's number, so the numbers still work in a later conversation.
+4. **Choosing.** List the images in the same order in the overview. When you ask which ones stay, say that you'll import those, and delete the other copies in `_incoming/images/` and their sidecars. Once the user has clearly chosen:
+   - Import the ones that stay (section 4), and check them. Don't renumber them.
+   - Then follow the rules in `generate-image` for deleting each of the others, and delete its sidecar with it. Never delete a sidecar or image that was imported or existed before this request, and leave the profile as it is.
+   - If the set stopped early and the user doesn't want to continue, also delete the sidecar of any image in this set that wasn't made. Keep it if an image may have been made but couldn't be found, and tell the user.
+   - If the user wants to decide later, leave everything where it is.
 
 ## 4. Importing a generated image
 
 1. Look for new images in `_incoming/images/` only. Do not search the user's general Downloads folder or other unrelated directories.
-2. If a sidecar already lists the file as its **Original image filename**, it belongs to that sidecar. If that sidecar lists several takes, import only the one the user chose. Otherwise, match exact base filenames to prompt sidecars first. If there is no exact match, and there is exactly one image in `_incoming/images/` whose descriptive filename reasonably matches exactly one pending prompt/entity (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
+2. If a sidecar already lists the file as its **Original image filename**, it belongs to that sidecar. If that sidecar lists several takes, or the image is one of several made at once, import only what the user chose. Otherwise, match exact base filenames to prompt sidecars first. If there is no exact match, and there is exactly one image in `_incoming/images/` whose descriptive filename reasonably matches exactly one pending prompt/entity (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
 3. Move it into the appropriate entity's `pics/` directory, copying and verifying the destination before removing the staged file so the staging directory does not accumulate already-imported images. Never delete the only copy before verifying the destination.
 4. Use the prepared descriptive, versioned base filename for the library copy, retaining the source image's file extension. Never overwrite an existing image. If the intended destination already exists, choose a new version suffix and update the prompt sidecar accordingly.
 5. Keep the corresponding prompt sidecar beside the image. Update its status to `image imported; prompt used as prepared` (or `image imported; prompt changed by user`, following the rules in section 2), and record the original staged filename in its `Original image filename` field (only the imported one; mention any other takes in **Notes**) and today's date in `Imported`. Leave `Reading progress at preparation` as it is. If the user mentions the image model or cost, record them too (see section 2).

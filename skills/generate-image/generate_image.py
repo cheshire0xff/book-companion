@@ -2,10 +2,9 @@
 # requires-python = ">=3.12"
 # dependencies = ["pydantic>=2.0"]
 # ///
-"""Make one image from a prompt sidecar with Codex's built-in image tool.
+"""Make one image from a prompt with Codex's built-in image tool.
 
-Run it in the library root. It tells Codex to use the sidecar's prompt word for word,
-and saves the image unchanged in _incoming/images/, ready to import.
+It tells Codex to use the prompt word for word, and saves an exact copy of the image.
 
 Uses the Codex limits of the signed-in ChatGPT plan, and may use its credits once
 those run out. It never uses an API key and never retries.
@@ -14,26 +13,21 @@ those run out. It never uses an API key and never retries.
 import argparse
 import filecmp
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from itertools import count
 from pathlib import Path
 from uuid import UUID
 
-from pydantic import BaseModel, ValidationError
-
-INCOMING = Path("_incoming", "images")
-PROMPT_SUFFIX = ".prompt.md"
-PROMPT_SECTION = re.compile(r"^## Prompt[ \t]*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+from pydantic import BaseModel
 
 CHATGPT_LOGIN = "Logged in using ChatGPT"
 API_KEY_VARIABLES = {"OPENAI_API_KEY", "CODEX_API_KEY"}
 LOGIN_TIMEOUT_SECONDS = 30
 IMAGE_TIMEOUT_SECONDS = 540
+MAX_REFERENCES = 5  # the most that image_gen can include
 
 INSTRUCTIONS = """\
 Generate exactly one image with the built-in image_gen tool.
@@ -49,8 +43,8 @@ Leave the image where the built-in tool saves it.
 - When it is done, reply only "done"."""
 NO_REFERENCES = "- There are no input images."
 REFERENCES = """\
-- The attached images are these files, in the same order. Pass all of them to image_gen \
-in referenced_image_paths, in this order:"""
+- image_gen must get every attached image too. Set num_last_images_to_include to \
+{count}, and leave out referenced_image_paths."""
 
 
 class GenerationError(Exception):
@@ -68,39 +62,35 @@ class Run:
     last_message: str
 
 
-def read_prompt(sidecar: Path) -> str:
-    """Return the quoted text of the sidecar's Prompt section."""
-    sections = PROMPT_SECTION.findall(sidecar.read_text(encoding="utf-8"))
-    if len(sections) != 1:
-        raise GenerationError(f"{sidecar} must have one '## Prompt' section")
-    lines = sections[0].strip().splitlines()
-    # Anything unquoted might be part of the prompt, so don't silently leave it out.
-    if any(line and not line.startswith(">") for line in lines):
-        raise GenerationError(f"every line of the prompt in {sidecar} must start with '>'")
-    prompt = "\n".join(line.removeprefix(">").removeprefix(" ") for line in lines).strip()
+def read_prompt(prompt_file: Path) -> str:
+    # PowerShell can start a file with a byte order mark, which isn't part of the prompt.
+    prompt = prompt_file.read_text(encoding="utf-8-sig").strip()
     if not prompt:
-        raise GenerationError(f"the prompt in {sidecar} is empty")
+        raise GenerationError(f"{prompt_file} is empty")
     return prompt
 
 
-def build_request(prompt: str, references: list[Path]) -> str:
-    """Put the prompt and any reference images into the instructions for Codex."""
-    if references:
-        inputs = "\n".join([REFERENCES, *(f"  - {path}" for path in references)])
-    else:
-        inputs = NO_REFERENCES
+def build_request(prompt: str, reference_count: int) -> str:
+    """Put the prompt into the instructions for Codex."""
+    inputs = REFERENCES.format(count=reference_count) if reference_count else NO_REFERENCES
     return f"{INSTRUCTIONS}\n{inputs}\n\n<prompt>\n{prompt}\n</prompt>\n"
 
 
-def choose_output(sidecar: Path) -> Path:
-    """Return an unused path in _incoming/images/, named after the sidecar."""
-    if not sidecar.name.endswith(PROMPT_SUFFIX):
-        raise GenerationError(f"{sidecar} isn't a {PROMPT_SUFFIX} file")
-    if not INCOMING.is_dir():
-        raise GenerationError(f"there is no {INCOMING} folder here; run this in the library root")
-    base = sidecar.name.removesuffix(PROMPT_SUFFIX)
-    names = (base if take == 1 else f"{base}-take{take}" for take in count(1))
-    return next(path for name in names if not (path := INCOMING / f"{name}.png").exists())
+def check_output(output: Path) -> None:
+    if output.suffix != ".png":
+        raise GenerationError("the output file must end in .png")
+    if output.exists():
+        raise GenerationError(f"{output} already exists")
+    if not output.parent.is_dir():
+        raise GenerationError(f"{output.parent} isn't a folder")
+
+
+def check_references(references: list[Path]) -> None:
+    if len(references) > MAX_REFERENCES:
+        raise GenerationError(f"there can be at most {MAX_REFERENCES} reference images")
+    for reference in references:
+        if not reference.is_file():
+            raise GenerationError(f"{reference} isn't a file")
 
 
 def find_codex() -> Path:
@@ -124,14 +114,17 @@ def environment() -> dict[str, str]:
 
 
 def check_login(codex: Path) -> None:
-    result = subprocess.run(
-        [str(codex), "login", "status"],
-        capture_output=True,
-        encoding="utf-8",
-        env=environment(),
-        timeout=LOGIN_TIMEOUT_SECONDS,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [str(codex), "login", "status"],
+            capture_output=True,
+            encoding="utf-8",
+            env=environment(),
+            timeout=LOGIN_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise GenerationError("Codex took too long to say if it's signed in") from error
     if CHATGPT_LOGIN not in result.stdout + result.stderr:
         raise GenerationError("Codex isn't signed in with ChatGPT")
 
@@ -174,7 +167,7 @@ def read_thread_id(events: str) -> UUID:
 def run_codex(codex: Path, prompt: str, references: list[Path]) -> Run:
     """Run Codex once, in an empty folder except for copies of the reference images.
 
-    The copies keep the library's file names and folders out of the request.
+    The copies keep the original file names and folders out of the request.
     """
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
@@ -188,7 +181,7 @@ def run_codex(codex: Path, prompt: str, references: list[Path]) -> Run:
         result = subprocess.run(
             codex_command(codex, folder, last_message, copies),
             # As bytes, because in text mode Windows changes the prompt's line breaks.
-            input=build_request(prompt, copies).encode(),
+            input=build_request(prompt, len(copies)).encode(),
             capture_output=True,
             env=environment(),
             timeout=IMAGE_TIMEOUT_SECONDS,
@@ -222,14 +215,12 @@ def save_copy(source: Path, output: Path) -> None:
         raise GenerationError(f"{output} isn't an exact copy of {source}")
 
 
-def generate(sidecar: Path, references: list[Path]) -> tuple[Path, Path]:
-    """Make the image, and return the paths of the saved copy and Codex's original."""
+def generate(prompt_file: Path, output: Path, references: list[Path]) -> Path:
+    """Make the image, save a copy, and return the path of Codex's original."""
     # Find every problem we can before using any of the plan's limits.
-    output = choose_output(sidecar)
-    prompt = read_prompt(sidecar)
-    for reference in references:
-        if not reference.is_file():
-            raise GenerationError(f"{reference} isn't a file")
+    check_output(output)
+    prompt = read_prompt(prompt_file)
+    check_references(references)
     codex = find_codex()
     check_login(codex)
 
@@ -237,28 +228,43 @@ def generate(sidecar: Path, references: list[Path]) -> tuple[Path, Path]:
     codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     original = find_image(codex_home, run)
     save_copy(original, output)
-    return output, original
+    return original
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("sidecar", type=Path, help=f"the {PROMPT_SUFFIX} file to use")
+    parser.add_argument(
+        "prompt_file", nargs="?", type=Path, help="a UTF-8 text file that holds only the prompt"
+    )
+    parser.add_argument("--output", type=Path, help="a new .png file to save the image to")
     parser.add_argument(
         "--reference",
         type=Path,
         action="append",
         default=[],
         help="an image to send with the prompt, which must say how to use it; "
-        "repeat for more, in the order the prompt mentions them",
+        f"repeat for more (up to {MAX_REFERENCES}), in the order the prompt mentions them",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="only check that Codex is installed and signed in with ChatGPT; makes no image",
     )
     args = parser.parse_args()
-    sidecar: Path = args.sidecar
+    prompt_file: Path | None = args.prompt_file
+    output: Path | None = args.output
     references: list[Path] = args.reference
 
     try:
-        output, original = generate(sidecar, references)
+        if args.check:
+            check_login(find_codex())
+            print("Codex is installed and signed in with ChatGPT")
+            return 0
+        if prompt_file is None or output is None:
+            parser.error("a prompt file and --output are needed to make an image")
+        original = generate(prompt_file, output, references)
     except subprocess.TimeoutExpired:
         print(
             "Codex took too long. It may still have made an image, so check its "
@@ -266,7 +272,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    except (GenerationError, OSError, ValidationError) as error:
+    except (GenerationError, OSError, ValueError) as error:
         print(f"No image saved: {error}", file=sys.stderr)
         return 1
     print(f"Saved: {output}\nOriginal: {original}")
