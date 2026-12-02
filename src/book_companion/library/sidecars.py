@@ -2,7 +2,7 @@
 
 `new` fills in what the library already knows (the next free version, the entity, the
 reading progress and today's date) and leaves the sections only an agent can write empty.
-`check` reports what keeps the tools from using a sidecar as it is; with --json --codex,
+`check` reports what keeps the tools from using a sidecar as it is; with --json --tool,
 it also gives the prompt and the reference pictures, which is how book-images'
 generate_book_image.py reads them. `import` moves an image from _incoming/images/ into the
 sidecar's pics/; `reject` (rejects.py) moves it to _rejected/. None of them changes a
@@ -17,6 +17,7 @@ import re
 import shutil
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 
 from book_companion.core import sidecar
@@ -136,10 +137,17 @@ class Checked:
     root: Path
 
 
-def check(path: Path, codex: bool = False) -> Checked:
+class Tool(StrEnum):
+    """What makes an image from a sidecar with generate_book_image.py."""
+
+    CODEX = "codex"
+    MANUAL = "manual"  # the user, with generate-image's manual_image.py page
+
+
+def check(path: Path, tool: Tool | None = None) -> Checked:
     """A sidecar and its problems; reference pictures are looked for from the library root
-    it's in, or from the current folder. With `codex`, also what keeps Codex from making
-    its image now."""
+    it's in, or from the current folder. With `tool`, also what keeps that tool from
+    making its image now."""
     path = Path(os.path.abspath(path))
     root = sidecar.library_root(path) or Path.cwd()
     if not path.is_file():
@@ -151,24 +159,33 @@ def check(path: Path, codex: bool = False) -> Checked:
     except BookError as error:
         return Checked(path, None, [sidecar.Problem(str(error))], root)
     problems = sidecar.check(read, root)
-    if codex:
-        problems += _codex_problems(path, read)
+    if tool is not None:
+        problems += _tool_problems(path, read, tool)
     return Checked(path, read, problems, root)
 
 
-def _codex_problems(path: Path, read: sidecar.Sidecar) -> list[sidecar.Problem]:
-    """What keeps generate_book_image.py from making the sidecar's image with Codex."""
+def _tool_problems(path: Path, read: sidecar.Sidecar, tool: Tool) -> list[sidecar.Problem]:
+    """What keeps generate_book_image.py from making the sidecar's image with `tool`."""
     found = []
-    if any(read.fields.get(name) != value for name, value in sidecar.CODEX_FIELDS.items()):
-        fields = " and ".join(f"'- {name}: {value}'"
-                              for name, value in sidecar.CODEX_FIELDS.items())
+    says_codex = [read.fields.get(name) == value
+                  for name, value in sidecar.CODEX_FIELDS.items()]
+    if tool == Tool.CODEX and not all(says_codex):
+        fields = _fields(sidecar.CODEX_FIELDS)
         found.append(sidecar.Problem(f"doesn't say that Codex makes the image; if it does, "
                                      f"write {fields}, as sidecar new --codex does."))
+    if tool == Tool.MANUAL and any(says_codex):
+        fields = _fields(sidecar.NEW_FIELDS)
+        found.append(sidecar.Problem(f"says that Codex makes the image; if the user makes it "
+                                     f"instead, write {fields}, as sidecar new does."))
     if (imported := imported_image(path)) is not None:
         found.append(sidecar.Problem(f"already has an imported image, {imported.name}; to "
                                      "make another image from the same prompt, make a new "
                                      "version of the sidecar."))
     return found
+
+
+def _fields(values: dict[sidecar.Field, str]) -> str:
+    return " and ".join(f"'- {name}: {value}'" for name, value in values.items())
 
 
 def as_json(checked: Checked) -> dict[str, object]:

@@ -22,7 +22,14 @@ from book_companion.core.errors import BookError
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
 from book_companion.library.rejects import Rejection, reject
-from book_companion.library.sidecars import NewSidecar, as_json, check, create, import_image
+from book_companion.library.sidecars import (
+    NewSidecar,
+    Tool,
+    as_json,
+    check,
+    create,
+    import_image,
+)
 
 SEVERITY_HEADINGS = {
     Severity.ERROR: "errors: a tool or skill can't use this as it is; the exit status is then 1",
@@ -61,7 +68,8 @@ file, and prints its path.
 Image model and Cost say "not supplied yet" until the image is made; then the
 agent writes what the user or the tool reports. With --codex, they say what
 Codex reports, which is nothing: book-images' generate_book_image.py makes an
-image only from a sidecar that says so.
+image with Codex only from a sidecar that says so, and with the manual page
+only from one that doesn't.
 
 It leaves the sections only an agent can write empty, and book-library sidecar
 check reports them until they are filled in.
@@ -82,13 +90,14 @@ attached, each in the library:
 Reference pictures are looked for from the library folder the sidecar is in,
 or else from the current folder.
 
---codex also reports what keeps Codex from making the image now: Image model
-and Cost must say that Codex makes it, as sidecar new --codex writes them, and
-no image may be imported beside the sidecar yet.
+--tool also reports what keeps that tool from making the image now. No image
+may be imported beside the sidecar yet. For codex, Image model and Cost must
+say that Codex makes it, as sidecar new --codex writes them; for manual (the
+user, with generate-image's manual_image.py page), they must not.
 
 --json prints, for each sidecar, its problems, its prompt word for word, its
 reference pictures with their full paths, and its imported image. book-images'
-generate_book_image.py reads it, with --codex.
+generate_book_image.py reads it, with --tool.
 
 exit status: 0 if every sidecar can be used, 1 if one has a problem.
 """
@@ -205,8 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
     checks.add_argument("--json", action="store_true",
                         help="print JSON with each sidecar's problems, prompt and reference "
                              "pictures")
-    checks.add_argument("--codex", action="store_true",
-                        help="also report what keeps Codex from making the image now")
+    checks.add_argument("--tool", type=Tool, choices=list(Tool),
+                        help="also report what keeps this tool from making the image now")
+    checks.add_argument("--codex", dest="tool", action="store_const", const=Tool.CODEX,
+                        help=argparse.SUPPRESS)  # the name before --tool, for older skills
 
     imports = actions.add_parser(
         SidecarCommand.IMPORT, help="move an image into its sidecar's pics/",
@@ -286,7 +297,7 @@ def run_sidecar(args: argparse.Namespace) -> int:
 
 
 def _check_sidecars(args: argparse.Namespace) -> int:
-    results = [check(path, args.codex) for path in args.sidecars]
+    results = [check(path, args.tool) for path in args.sidecars]
     if args.json:
         print(json.dumps([as_json(result) for result in results], indent=2))
     else:

@@ -1,6 +1,6 @@
 ---
 name: generate-image
-description: "Use when the user wants you to make an actual image (generate, draw, paint or create a picture, illustration, wallpaper, portrait or fan art) or to redraw a picture they give you, even if they don't name a tool. Also use it to make several images at once and let them choose which ones stay. Uses Codex's built-in image tool with the user's ChatGPT login, or another tool the user chooses. Other skills use it to make their images too. If a more specific skill covers the image, start there: for anything from a book in the user's library, that's book-images. Not for writing only a prompt, nor for charts, diagrams or other graphics better made with code."
+description: "Use when the user wants you to make an actual image (generate, draw, paint or create a picture, illustration, wallpaper, portrait or fan art) or to redraw a picture they give you, even if they don't name a tool. Also use it to make several images at once and let them choose which ones stay. Uses Codex's built-in image tool with the user's ChatGPT login, another tool the user chooses, or a page where the user brings back an image they made in any generator. Other skills use it to make their images too. If a more specific skill covers the image, start there: for anything from a book in the user's library, that's book-images. Not for writing only a prompt, nor for charts, diagrams or other graphics better made with code."
 argument-hint: "<what the image should show, and optionally how many images, reference pictures and where to save them>"
 ---
 
@@ -12,7 +12,7 @@ Other skills use it too. They decide what the image shows, how to write its prom
 
 ## Rules
 
-- **Tool:** use the tool the user chooses. If they don't choose one, use Codex if they have it. Otherwise, for a single image, give them the prompt to paste into any image generator. Never say you made an image when you only wrote a prompt.
+- **Tool:** use the tool the user chooses. If they don't choose one, use Codex if they have it. Otherwise, for a single image, open the manual page (below), so they can make it in any image generator; if they'd rather, give them the prompt to paste. Never say you made an image when the user made it, or when you only wrote a prompt.
 - **One image per request**, unless the user asks for more (see "Several images at once"). Don't make another or switch tools without asking, even when the image has mistakes or the run fails. Each run can use the user's limits, credits or money.
 - **No unexpected costs:** don't use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost, not even when another tool fails.
 - **No website automation:** don't use an image generator's website or a browser to submit prompts or download images.
@@ -33,7 +33,7 @@ If it fails, report the error and stop. Say so if it may still have made an imag
 
 When the user asks for a number of images, as in `5 wallpapers of a snowy forest`, that number is their OK for that many. If it's more than 10, confirm it first, because it uses much more of their limits or money. An image with mistakes still counts.
 
-Only do this with a tool you can run yourself. Never give the user several prompts to make by hand: keeping track of which image belongs to which prompt is too easy to get wrong.
+Only do this with a tool you can run yourself; the manual page makes one image at a time. Never give the user several prompts to make by hand: keeping track of which image belongs to which prompt is too easy to get wrong.
 
 1. Before any other work, check that you can use the tool. With Codex, run the script below with only `--check`, which doesn't make an image. With another tool, check the way that tool allows, and get the user's OK first, as "Another tool" says. If you can't use the tool, tell the user that making several images at once needs one you can run, and offer a prompt for one image instead. Passing the check doesn't mean there are enough limits or credits left.
 2. Plan all the images before making any, so that each one is clearly different. Keep everything the user asked for in all of them, and vary what they left open. If they want the same prompt repeated, repeat it unchanged. Give each image its own new filename, in order.
@@ -60,9 +60,25 @@ uv run --script <this skill's folder>/generate_image.py <prompt file> --output <
 - Add `--reference <picture>` for each reference picture, up to 5, in the order the prompt mentions them.
 - The script runs Codex once, and tells it to use the prompt word for word and give every reference picture to the image tool. It gives Codex only the prompt, its own instructions and copies of the pictures without their original names. Codex adds its usual context, such as the path of the temporary folder it runs in. The script removes API keys from Codex's environment.
 - It saves an exact copy of Codex's image, and prints the paths of the copy and of the original, which Codex keeps.
-- If it says that Codex isn't installed or isn't signed in with ChatGPT, nothing was made or used. Don't install it or sign in. Tell the user. For a single image, give them the prompt to paste instead.
+- If it says that Codex isn't installed or isn't signed in with ChatGPT, nothing was made or used. Don't install it or sign in. Tell the user. For a single image, offer the manual page instead.
 - Codex may already have made an image if the script times out, says `Codex failed`, or can't find Codex's session ID or exactly one image. If the error names a folder, look only there. Otherwise, look for new files in `~/.codex/generated_images/` (or `$CODEX_HOME/generated_images/`). Other Codex sessions save there too, so don't assume a new image is this one.
 - It doesn't report the image model or how much of the limits or credits an image used, so don't guess.
+
+## Manual page
+
+The user makes the image in any image generator, and brings it back to a page in their browser. Nothing is sent anywhere by the page or the script, and nothing costs anything beyond what the user's own generator does.
+
+Run it in the background, because it waits until the user finishes on the page, for up to two hours:
+
+```shell
+uv run --script <this skill's folder>/manual_image.py <prompt file> --output <new file>.png
+```
+
+- Add `--reference <picture>` for each reference picture, in the order the prompt mentions them. The page shows each one, with a button that copies it, ready to paste into the generator.
+- It opens the page in the user's browser, and prints its address. Tell the user the page is open, and give them the address in case no tab appeared. Then wait for the script to finish; don't check on it in the meantime.
+- The user copies the prompt, makes the image, and brings it back by dropping the downloaded file on the page, pasting it, choosing it, or saving it into the output's folder. They can add the image model, the cost and the prompt they used, if they changed it.
+- It saves the image unchanged, with its own extension in place of `.png` if it's another type, and never overwrites a file. It prints `Saved:` with the path, `From:` with where the image came from, and `Image model:`, `Cost:` and `Changed prompt:` for what the user filled in.
+- If the user cancels on the page or the time runs out, it says `No image saved`.
 
 ## Another tool
 

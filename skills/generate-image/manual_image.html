@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make this image</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f6f3; --panel: #ffffff; --text: #1f1f1d; --muted: #66645e;
+    --line: #dddad3; --accent: #2f5d8a; --accent-text: #ffffff; --bad: #a3322b; --good: #2d6a3e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1a; --panel: #242422; --text: #ecebe7; --muted: #a8a69f;
+      --line: #3a3936; --accent: #7fa8d1; --accent-text: #14181c; --bad: #e0857e; --good: #8cc79b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+            padding: 20px; margin-bottom: 16px; }
+  .step { color: var(--muted); font-weight: 600; margin-right: 6px; }
+  pre { white-space: pre-wrap; word-wrap: break-word; margin: 12px 0 0; padding: 14px;
+        background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+        font: 0.95rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        max-height: 320px; overflow: auto; }
+  button { font: inherit; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+                   font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, .drop:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .status { color: var(--muted); font-size: 0.9rem; min-height: 1.4em; }
+  .refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .ref { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .ref img, .thumb img { width: 100%; height: 150px; object-fit: contain; background: var(--bg);
+                         border-radius: 6px; display: block; }
+  .ref .name { font-size: 0.85rem; color: var(--muted); margin: 6px 0; overflow-wrap: anywhere; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center;
+          cursor: pointer; }
+  .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .hint { color: var(--muted); font-size: 0.9rem; margin: 10px 0 0; }
+  .waiting { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px;
+             margin-top: 14px; }
+  .thumb { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .preview img { max-width: 100%; max-height: 480px; display: block; margin: 0 auto;
+                 border-radius: 8px; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input, textarea { width: 100%; font: inherit; padding: 7px 10px; border-radius: 8px;
+                    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  textarea { min-height: 110px; resize: vertical; }
+  .error { color: var(--bad); }
+  .done { color: var(--good); font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Make this image</h1>
+  <p class="lead">Make it with any image generator, then bring it back here. Nothing is sent anywhere from this page.</p>
+
+  <div id="work">
+    <section>
+      <h2><span class="step">1</span>Copy the prompt</h2>
+      <div class="row">
+        <button class="primary" id="copy-prompt" type="button">Copy prompt</button>
+        <span class="status" id="prompt-status" role="status"></span>
+      </div>
+      <pre id="prompt"></pre>
+    </section>
+
+    <section id="refs-section" hidden>
+      <h2><span class="step">2</span>Attach the reference pictures, in this order</h2>
+      <div class="refs" id="refs"></div>
+      <p class="hint">"Copy picture" puts it on the clipboard, ready to paste. Or upload the files from <code id="refs-folder"></code>.</p>
+    </section>
+
+    <section>
+      <h2><span class="step" id="bring-step">2</span>Bring the image back</h2>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-hint">
+        <strong>Drop the downloaded file here</strong>, paste it (Ctrl+V), or click to choose it
+      </div>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      <p class="hint" id="drop-hint">The downloaded file is best: a pasted image is the browser's copy, without the file's own details. You can also save it straight into <code id="folder"></code>, and it will show up below.</p>
+      <div class="waiting" id="waiting"></div>
+      <p class="status error" id="drop-status" role="alert"></p>
+    </section>
+
+    <section id="preview-section" hidden>
+      <h2><span class="step" id="use-step">3</span>Check it and save it</h2>
+      <div class="preview"><img id="preview" alt="The image to save"></div>
+      <p class="hint" id="source"></p>
+      <label for="model">Image model <small>(if you know it, such as the tool's name and version)</small></label>
+      <input id="model" autocomplete="off">
+      <label for="cost">Cost <small>(if you know it, such as "included in my plan")</small></label>
+      <input id="cost" autocomplete="off">
+      <label for="changed">Prompt you used <small>(only if you changed it)</small></label>
+      <textarea id="changed"></textarea>
+      <div class="row" style="margin-top: 16px">
+        <button class="primary" id="use" type="button">Use this image</button>
+        <button id="cancel" type="button">Cancel without an image</button>
+        <span class="status error" id="use-status" role="alert"></span>
+      </div>
+    </section>
+
+    <div class="row" id="cancel-row">
+      <button id="cancel-early" type="button">Cancel without an image</button>
+    </div>
+  </div>
+
+  <section id="finished" hidden>
+    <p class="done" id="finished-text"></p>
+    <p class="hint">You can close this tab.</p>
+  </section>
+</main>
+<script>
+"use strict";
+const base = location.pathname.endsWith("/") ? location.pathname : location.pathname + "/";
+const $ = (id) => document.getElementById(id);
+let info = null;
+let chosen = null;  // {image, name} from a drop, paste or choice, or {waiting}
+let finished = false;
+let previewUrl = null;
+
+async function load() {
+  info = await (await fetch(base + "info")).json();
+  $("prompt").textContent = info.prompt;
+  $("folder").textContent = info.folder;
+  const count = info.references.length;
+  if (count) {
+    $("refs-section").hidden = false;
+    $("bring-step").textContent = "3";
+    $("use-step").textContent = "4";
+    const folders = new Set(info.reference_paths.map((path) => path.replace(/[\\/][^\\/]*$/, "")));
+    $("refs-folder").textContent = [...folders].join(", ");
+    info.references.forEach((name, index) => {
+      const card = document.createElement("div");
+      card.className = "ref";
+      const img = document.createElement("img");
+      img.src = base + "reference/" + (index + 1);
+      img.alt = "Reference picture " + (index + 1);
+      const label = document.createElement("div");
+      label.className = "name";
+      label.textContent = (index + 1) + ". " + name;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Copy picture";
+      button.addEventListener("click", () => copyPicture(index + 1, button));
+      card.append(img, label, button);
+      $("refs").append(card);
+    });
+  }
+  setInterval(pollWaiting, 2000);
+}
+
+async function copyPicture(number, button) {
+  try {
+    const blob = await (await fetch(base + "reference/" + number)).blob();
+    let png = blob;
+    if (blob.type !== "image/png") {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    }
+    await navigator.clipboard.write([new ClipboardItem({"image/png": png})]);
+    flash(button, "Copied");
+  } catch (error) {
+    flash(button, "Couldn't copy: upload the file");
+  }
+}
+
+function flash(button, text) {
+  const before = button.dataset.label || button.textContent;
+  button.dataset.label = before;
+  button.textContent = text;
+  setTimeout(() => { button.textContent = before; }, 2000);
+}
+
+$("copy-prompt").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(info.prompt);
+    $("prompt-status").textContent = "Copied. Paste it into your image generator.";
+  } catch (error) {
+    $("prompt-status").textContent = "Couldn't copy; select the text below and copy it.";
+  }
+});
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function choose(file, pasted) {
+  if (finished) return;
+  $("drop-status").textContent = "";
+  if (!file || !file.type.startsWith("image/")) {
+    $("drop-status").textContent = "That isn't an image. Download the image and drop the file, or copy the image and paste it.";
+    return;
+  }
+  chosen = {image: await readFile(file), name: pasted ? "" : file.name};
+  showPreview(URL.createObjectURL(file), pasted ? "Pasted from the clipboard." : "File: " + file.name);
+}
+
+function showPreview(url, source) {
+  if (previewUrl && previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+  previewUrl = url;
+  $("preview").src = url;
+  $("source").textContent = source;
+  $("use-status").textContent = "";
+  $("preview-section").hidden = false;
+  $("cancel-row").hidden = true;
+  $("preview-section").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); $("file").click(); }
+});
+$("file").addEventListener("change", () => choose($("file").files[0], false));
+drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  drop.classList.remove("over");
+  const file = event.dataTransfer.files[0];
+  if (!file) {
+    $("drop-status").textContent = "That drop held no file. Download the image and drop the file, or copy the image and paste it.";
+    return;
+  }
+  choose(file, false);
+});
+// Dropping anywhere else would open the image in this tab and leave the page.
+window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("drop", (event) => event.preventDefault());
+document.addEventListener("paste", (event) => {
+  if (event.target.closest && event.target.closest("input, textarea")) return;
+  const item = [...event.clipboardData.items].find((entry) => entry.kind === "file" && entry.type.startsWith("image/"));
+  if (item) {
+    event.preventDefault();
+    choose(item.getAsFile(), true);
+  } else {
+    $("drop-status").textContent = "The clipboard holds no image.";
+  }
+});
+
+let shown = "";
+async function pollWaiting() {
+  if (finished) return;
+  let names;
+  try {
+    names = await (await fetch(base + "waiting")).json();
+  } catch (error) {
+    return;  // the script has stopped; the next action will say so
+  }
+  const key = names.join("\n");
+  if (key === shown) return;
+  shown = key;
+  const list = $("waiting");
+  list.replaceChildren();
+  for (const name of names) {
+    const card = document.createElement("div");
+    card.className = "thumb";
+    const img = document.createElement("img");
+    const url = base + "waiting/" + encodeURIComponent(name) + "?t=" + Date.now();
+    img.src = url;
+    img.alt = name;
+    const label = document.createElement("div");
+    label.className = "hint";
+    label.textContent = "Saved in the folder: " + name;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Use this one";
+    button.addEventListener("click", () => {
+      chosen = {waiting: name};
+      showPreview(url, "Saved in the folder as " + name + ".");
+    });
+    card.append(img, label, button);
+    list.append(card);
+  }
+}
+
+async function send(path, body) {
+  let response;
+  try {
+    response = await fetch(base + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  } catch (error) {
+    return {error: "The script isn't running any more, so nothing was saved here."};
+  }
+  return response.json();
+}
+
+function finish(text) {
+  finished = true;
+  $("work").hidden = true;
+  $("finished").hidden = false;
+  $("finished-text").textContent = text;
+}
+
+$("use").addEventListener("click", async () => {
+  if (!chosen) return;
+  $("use").disabled = true;
+  $("use-status").textContent = "";
+  const result = await send("save", {...chosen, model: $("model").value, cost: $("cost").value, prompt: $("changed").value});
+  $("use").disabled = false;
+  if (result.error) {
+    $("use-status").textContent = result.error;
+  } else {
+    finish("Saved as " + result.saved + ".");
+  }
+});
+
+async function cancel() {
+  const result = await send("cancel", {});
+  if (result.error) {
+    $("use-status").textContent = result.error;
+    $("drop-status").textContent = result.error;
+  } else {
+    finish("Cancelled. No image was saved.");
+  }
+}
+$("cancel").addEventListener("click", cancel);
+$("cancel-early").addEventListener("click", cancel);
+
+load().catch(() => {
+  $("prompt").textContent = "The script isn't running any more. Ask for the image again.";
+});
+</script>
+</body>
+</html>

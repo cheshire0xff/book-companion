@@ -322,7 +322,8 @@ def test_cli_check_json_gives_the_prompt_and_full_picture_paths(library: Path,
 
 def test_cli_check_codex_needs_codex_and_no_imported_image(library: Path,
                                                           capsys: Capture) -> None:
-    code, out, _ = run(capsys, "sidecar", "check", "--codex", ARMORED, PORTRAIT_SIDECAR)
+    code, out, _ = run(capsys, "sidecar", "check", "--tool", "codex", ARMORED,
+                       PORTRAIT_SIDECAR)
     assert code == 1
     assert out.startswith(f"{ARMORED}: can be used\n{PORTRAIT_SIDECAR}:\n"
                           "  - doesn't say that Codex makes the image; if it does, write "
@@ -331,7 +332,24 @@ def test_cli_check_codex_needs_codex_and_no_imported_image(library: Path,
     assert out.endswith("  - already has an imported image, mira-portrait-v01.png; to make "
                         "another image from the same prompt, make a new version of the "
                         "sidecar.\n")
-    assert run(capsys, "sidecar", "check", PORTRAIT_SIDECAR)[0] == 0  # only with --codex
+    assert run(capsys, "sidecar", "check", PORTRAIT_SIDECAR)[0] == 0  # only with --tool
+    # The name older skills use.
+    assert run(capsys, "sidecar", "check", "--codex", ARMORED, PORTRAIT_SIDECAR)[1] == out
+
+
+def test_cli_check_manual_needs_a_sidecar_that_doesnt_say_codex(library: Path,
+                                                               capsys: Capture) -> None:
+    code, out, _ = run(capsys, "sidecar", "check", "--tool", "manual", ARMORED)
+    assert code == 1
+    assert out == (f"{ARMORED}:\n  - says that Codex makes the image; if the user makes it "
+                   "instead, write '- Image model: not supplied yet' and '- Cost: not "
+                   "supplied', as sidecar new does.\n")
+    text = (library / ARMORED).read_text(encoding="utf-8")
+    for name, value in sidecar.CODEX_FIELDS.items():
+        text = text.replace(f"- {name}: {value}", f"- {name}: {sidecar.NEW_FIELDS[name]}")
+    write(library / ARMORED, text)
+    assert run(capsys, "sidecar", "check", "--tool", "manual", ARMORED) == (
+        0, f"{ARMORED}: can be used\n", "")
 
 
 def test_cli_check_refuses_other_files(library: Path, capsys: Capture) -> None:

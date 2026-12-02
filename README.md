@@ -8,7 +8,7 @@ A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude C
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
 | `/book-companion:book-images` | Preparing image prompts, optionally generating the images, and importing them |
-| `/book-companion:generate-image` | Making images with Codex or another tool (optional); book-images uses it, and it can make other images too |
+| `/book-companion:generate-image` | Making images with Codex or another tool (optional), or through a page where you bring back an image you made; book-images uses it, and it can make other images too |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
@@ -87,13 +87,19 @@ A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--
 
 ## Generate an image
 
-The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
+The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images, through a page the agent opens for you, or by hand. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
 
 Add the word `modern` to a request for fan art of a character in present-day clothes. It works for any character, is still spoiler-safe, and is marked as not canon. Like `skimpy` below, it applies only to that request, and you can use both together if the `skimpy` rules allow it.
 
 Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that request, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
 
-### Make it yourself
+### Make it yourself, through the page
+
+Ask for the image, for example: **`/book-companion:book-images Make a full-body portrait of Valka, based only on what I've read. I'll make it myself.`**
+
+The agent writes the sidecar, then opens a page in your browser. It shows the prompt and any reference pictures, each with a button that copies it, ready to paste into ChatGPT Images or any other image generator. Make the image there, then bring it back to the page: drop the downloaded file on it, paste the image, choose the file, or save it into `_incoming/images/`, where the page notices it. A downloaded file is best, because a pasted image is the browser's copy, without the file's own details. You can also fill in the image model, the cost, and the prompt you used if you changed it. Click **Use this image**, and the page saves it unchanged in `_incoming/images/`, named after the sidecar. The agent looks at it, imports it and records what you filled in. The page runs only on your computer, and sends nothing anywhere. It waits up to two hours, and **Cancel without an image** ends it.
+
+### Make it yourself, by hand
 
 1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
 2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. `book-library sidecar new` creates it with the version, reading progress and dates filled in, and `book-library sidecar check` checks its form once the agent has written the rest. If you want to attach existing pictures, the sidecar lists them under **Reference pictures**, in order. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It also checks earlier prompts, to keep the character or place consistent while varying the pose, framing, lighting and colors. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
@@ -113,7 +119,7 @@ Each image uses your ChatGPT plan's Codex limits, and may use its credits once t
 
 To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never gives you several prompts to make by hand. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. If you haven't chosen a character's face yet, the faces vary too, within what the book says. Once you have, every prompt describes that face. No image in the set is used as a reference for another. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those and saves the others as rejected images.
 
-For a single image, if you don't have Codex or it isn't signed in with ChatGPT, the agent gives you the prompt to use yourself.
+For a single image, if you don't have Codex or it isn't signed in with ChatGPT, the agent opens the page for you instead.
 
 ### Rejected images
 
@@ -186,7 +192,7 @@ book-companion/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
 │   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt and reference pictures to generate-image
-│   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex) and contact_sheet.py (the numbered overview)
+│   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex), manual_image.py and .html (the page for an image you make) and contact_sheet.py (the numbered overview)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books
