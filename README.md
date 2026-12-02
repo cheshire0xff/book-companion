@@ -101,13 +101,13 @@ Add the word `skimpy` to a request to give a woman a more revealing fantasy outf
 4. Download the image into `_incoming/images/` and keep its original filename.
 5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
 
-The agent matches the filename to the prepared prompt sidecar, moves or renames the image to the prepared versioned filename in the entity's `pics/` folder, and records the original filename in the prompt sidecar metadata, along with the image model and cost if you mention them (now or later). If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. Image generators like ChatGPT can't send the image directly into this local folder, so the download-and-save step is required.
+The agent matches the filename to the prepared prompt sidecar. `book-library sidecar import` then copies the image to the prepared versioned filename in the entity's `pics/` folder, checks the copy, and records the import in the sidecar: the original filename and the date, along with the image model and cost if you mention them (now or later). Only then does it remove the image from `_incoming/images/`. If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. Image generators like ChatGPT can't send the image directly into this local folder, so the download-and-save step is required.
 
 ### With Codex (optional)
 
 Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
 
-The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. The script sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar.
+The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. The script sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar. Once the image is saved, it records it in the sidecar with `book-library sidecar generated`, including where Codex keeps its original.
 
 Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
@@ -195,7 +195,7 @@ book-companion/
 │   ├── core/                   # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
 │   ├── search/                 # the book-search command
 │   ├── convert/                # the book-convert command
-│   ├── library/                # the book-library command (the library check, sidecar new and check)
+│   ├── library/                # the book-library command (the library check; sidecar new, check, generated and import)
 │   └── view/                   # the book-view command (local notes and image viewer)
 └── tests/
 ```

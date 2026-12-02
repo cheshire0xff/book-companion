@@ -8,12 +8,17 @@ sections. The tools read only its form, never judge what it says:
 - the prompt is quoted with ">" on every line, so it can't be mixed up with notes;
 - the reference pictures, sent with the prompt, are a numbered list of paths from the
   library root, in the order they are attached, or "None".
+
+The tools also keep its bookkeeping up to date: they set header fields, such as Status
+once an image is made or imported, and add lines to its Notes, leaving the rest as it is.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -50,8 +55,13 @@ class Heading(StrEnum):
     NOTES = "Notes"
 
 
-# What a new sidecar says about the image it doesn't have yet.
+# What the Status field says as an image is prepared, made and imported.
 PREPARED_STATUS = "prompt prepared; image not yet generated"
+GENERATED_STATUS = "image generated with {tool}; not yet imported"
+IMPORTED_STATUS = "image imported; prompt used as prepared"
+IMPORTED_CHANGED_STATUS = "image imported; prompt changed by user"
+NOT_REPORTED = "not reported ({tool})"
+# What a new sidecar says about the image it doesn't have yet.
 NEW_FIELDS = {
     Field.STATUS: PREPARED_STATUS,
     Field.ORIGINAL: "not supplied yet",
@@ -234,6 +244,60 @@ def library_root(path: Path) -> Path | None:
         if (folder / BOOKS).is_dir() and path.is_relative_to(folder / BOOKS):
             return folder
     return None
+
+
+# -- changing a sidecar -----------------------------------------------------------
+
+def update(text: str, fields: Mapping[str, str], notes: Sequence[str] = ()) -> str:
+    """The sidecar with these header fields set and these lines added to its Notes.
+
+    Everything else stays as it is, including the line breaks and a byte order mark. A
+    note that is already there isn't added twice, and a Notes section that only says
+    "- None." is replaced.
+    """
+    bom = "﻿" if text.startswith("﻿") else ""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.removeprefix(bom).replace("\r\n", "\n").split("\n")
+    headings = {i: match.group(1) for i, line in enumerate(lines)
+                if (match := _HEADING.match(line))}
+    header_end = min(headings, default=len(lines))
+
+    for name, value in fields.items():
+        index = next((i for i in range(header_end) if (match := _FIELD.match(lines[i]))
+                      and match.group(1).strip() == name), None)
+        if index is None:
+            raise BookError(f"the sidecar has no '{name}' field.")
+        lines[index] = f"- {name}: {value}".rstrip()
+
+    new = [f"- {note}" for note in notes if f"- {note}" not in lines]
+    if new:
+        start = next((i for i, name in headings.items() if name == Heading.NOTES), None)
+        if start is None:
+            raise BookError(f"the sidecar has no '## {Heading.NOTES}' section.")
+        end = next((i for i in headings if i > start), len(lines))
+        content = [i for i in range(start + 1, end) if lines[i].strip()]
+        if [lines[i].strip().lower() for i in content] in (["- none."], ["- none"]):
+            lines[content[0]:content[0] + 1] = new
+        else:
+            after = content[-1] + 1 if content else start + 1
+            lines[after:after] = new
+    return bom + newline.join(lines)
+
+
+def write(path: Path, text: str) -> None:
+    """Replace a sidecar's text in one step, so it is never left half written."""
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        temporary.write_bytes(text.encode("utf-8"))
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def listed_images(value: str) -> list[str]:
+    """The image filenames an "Original image filename" field lists, comma-separated."""
+    return [item.strip() for item in value.split(",")
+            if PurePosixPath(item.strip()).suffix.lower() in IMAGE_SUFFIXES]
 
 
 # -- new sidecars -----------------------------------------------------------------

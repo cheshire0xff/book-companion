@@ -11,13 +11,24 @@ import pytest
 from book_companion.core import sidecar
 from book_companion.core.errors import BookError
 from book_companion.core.progress import Progress, Status
+from book_companion.library.check import check_library
 from book_companion.library.cli import main
-from book_companion.library.sidecars import NewSidecar, create
+from book_companion.library.findings import Code
+from book_companion.library.sidecars import (
+    Generated,
+    Import,
+    Imported,
+    NewSidecar,
+    create,
+    import_image,
+    record_generated,
+)
 from helpers import Capture, make_library, write
 from helpers import sidecar as sidecar_text
 
 MIRA = "books/jane-doe/night-saga/characters/mira-vale"
 PORTRAIT = f"{MIRA}/pics/mira-portrait-v01.png"
+PORTRAIT_SIDECAR = f"{MIRA}/pics/mira-portrait-v01.prompt.md"
 ARMORED = f"{MIRA}/pics/mira-armored-v01.prompt.md"
 
 
@@ -301,7 +312,10 @@ def test_cli_check_json_gives_the_prompt_and_full_picture_paths(library: Path,
         "prompt": "A woman with grey eyes.",
         "references": [{"number": 1, "path": PORTRAIT, "file": str(library / PORTRAIT),
                         "purpose": "her face"}],
+        "imported": None,
     }]
+    code, out, _ = run(capsys, "sidecar", "check", "--json", PORTRAIT_SIDECAR)
+    assert json.loads(out)[0]["imported"] == str(library / PORTRAIT)
     write(library / "notes.prompt.md", "## Prompt\n> Hi.\n")  # outside books/
     code, out, _ = run(capsys, "sidecar", "check", "--json", "notes.prompt.md")
     [report] = json.loads(out)
@@ -312,4 +326,176 @@ def test_cli_check_refuses_other_files(library: Path, capsys: Capture) -> None:
     write(library / MIRA / "description.md", "# Mira Vale\n")
     code, out, _ = run(capsys, "sidecar", "check", f"{MIRA}/description.md")
     assert code == 1 and "isn't a .prompt.md file." in out
+
+
+# -- changing a sidecar -----------------------------------------------------------
+
+def test_update_sets_fields_and_adds_notes_leaving_the_rest() -> None:
+    text = sidecar_text().replace("## Notes\n- None.\n", "## Notes\n- One.\n\n")
+    new = sidecar.update(text, {"Status": "done", "Cost": ""}, ["Two.", "One."])
+    assert new == (text.replace("- Status: prompt prepared; image not yet generated",
+                                "- Status: done")
+                   .replace("- Cost: not supplied", "- Cost:")
+                   .replace("- One.\n", "- One.\n- Two.\n"))
+
+
+def test_update_replaces_notes_that_say_none_and_keeps_line_breaks() -> None:
+    text = "﻿" + sidecar_text().replace("\n", "\r\n")
+    new = sidecar.update(text, {}, ["A note."])
+    assert new.startswith("﻿# Image prompt") and "\n" not in new.replace("\r\n", "")
+    assert new.endswith("## Notes\r\n- A note.\r\n")
+
+
+def test_update_only_changes_header_fields() -> None:
+    text = sidecar_text().replace("## Notes\n- None.", "## Notes\n- Status: a note")
+    with pytest.raises(BookError, match="no 'Imported' field"):
+        sidecar.update(text.replace("- Imported: not yet\n", ""), {"Imported": "today"})
+    new = sidecar.update(text, {"Status": "done"})
+    assert "- Status: done\n" in new and "- Status: a note" in new
+
+
+def test_write_replaces_the_file(tmp_path: Path) -> None:
+    path = write(tmp_path / "a.prompt.md", "old")
+    sidecar.write(path, "new\r\n")
+    assert path.read_bytes() == b"new\r\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.prompt.md"]
+
+
+# -- recording a generated image --------------------------------------------------
+
+def staged(library: Path, name: str, content: bytes = b"\x89PNG new") -> Path:
+    path = library / "_incoming" / "images" / name
+    path.write_bytes(content)
+    return path
+
+
+def fields(path: str, *names: str) -> list[str]:
+    read = sidecar.read(Path(path))
+    return [read.fields[name] for name in names]
+
+
+def test_record_generated(library: Path) -> None:
+    first = staged(library, "mira-armored-v01.png")
+    record_generated(Path(ARMORED), first, Generated("Codex", "a model", "free", "Kept: x"))
+    assert fields(ARMORED, "Status", "Original image filename", "Image model", "Cost") == [
+        "image generated with Codex; not yet imported", "mira-armored-v01.png", "a model",
+        "free"]
+    second = staged(library, "mira-armored-v01-take2.png")
+    record_generated(Path(ARMORED), second, Generated("Codex", note="Kept: x"))
+    read = sidecar.read(library / ARMORED)
+    assert read.fields["Original image filename"] == \
+        "mira-armored-v01.png, mira-armored-v01-take2.png"
+    assert read.fields["Image model"] == read.fields["Cost"] == "not reported (Codex)"
+    assert [line for _, line in read.sections["Notes"] if line] == ["- Kept: x"]
+    assert read.problems == []
+
+
+@pytest.mark.parametrize(("image", "error"), [
+    ("_incoming/images/portrait.png", "isn't named after mira-armored-v01.prompt.md"),
+    ("_incoming/images/mira-armored-v02.png", "isn't named after"),
+    ("_incoming/images/mira-armored-v01.txt", "isn't an image"),
+    ("_incoming/images/missing.png", "isn't a file"),
+    (PORTRAIT, "only images waiting there"),
+])
+def test_record_generated_refuses(library: Path, image: str, error: str) -> None:
+    for name in ("portrait.png", "mira-armored-v02.png", "mira-armored-v01.txt"):
+        staged(library, name)
+    with pytest.raises(BookError, match=error):
+        record_generated(Path(ARMORED), Path(image), Generated("Codex"))
+
+
+def test_record_generated_needs_a_ready_sidecar_without_an_imported_image(
+        library: Path) -> None:
+    image = staged(library, "mira-portrait-v01-take2.png")
+    with pytest.raises(BookError, match="already has an imported image, mira-portrait-v01.png"):
+        record_generated(Path(f"{MIRA}/pics/mira-portrait-v01.prompt.md"), image,
+                         Generated("Codex"))
+    write(library / ARMORED, sidecar_text().replace("- Prepared: 2026-11-08\n", ""))
+    with pytest.raises(BookError, match="can't be used yet. Correct it first: has no 'Prepared'"):
+        record_generated(Path(ARMORED), staged(library, "mira-armored-v01.png"),
+                         Generated("Codex"))
+    with pytest.raises(BookError, match="the tool is empty"):
+        record_generated(Path(ARMORED), staged(library, "mira-armored-v01.png"),
+                         Generated(" "))
+
+
+# -- importing an image -----------------------------------------------------------
+
+def test_import_a_users_image(library: Path) -> None:
+    image = staged(library, "Grey Eyes at Dusk.png", b"\x89PNG the user's")
+    result = import_image(Path(ARMORED), image, Import(image_model="Images 2.6", cost="free"),
+                          today=date(2026, 12, 3))
+    copy = library / MIRA / "pics" / "mira-armored-v01.png"
+    assert result == Imported(copy, [])
+    assert copy.read_bytes() == b"\x89PNG the user's" and not image.exists()
+    assert fields(ARMORED, "Status", "Original image filename", "Imported", "Image model",
+                  "Cost") == ["image imported; prompt used as prepared", "Grey Eyes at Dusk.png",
+                              "2026-12-03", "Images 2.6", "free"]
+
+
+def test_import_a_take_lists_the_others_in_notes(library: Path) -> None:
+    for name in ("mira-armored-v01.png", "mira-armored-v01-take2.png"):
+        record_generated(Path(ARMORED), staged(library, name), Generated("Codex"))
+    take2 = library / "_incoming" / "images" / "mira-armored-v01-take2.png"
+    result = import_image(Path(ARMORED), take2, Import(prompt_changed=True))
+    assert result.image.name == "mira-armored-v01.png"
+    assert result.other_takes == ["mira-armored-v01.png"]
+    read = sidecar.read(library / ARMORED)
+    assert read.fields["Status"] == "image imported; prompt changed by user"
+    assert read.fields["Original image filename"] == "mira-armored-v01-take2.png"
+    assert read.fields["Image model"] == "not reported (Codex)"  # kept as it was
+    assert "- Other takes from this prompt, not imported: mira-armored-v01.png" in \
+        [line for _, line in read.sections["Notes"]]
+    assert (library / "_incoming" / "images" / "mira-armored-v01.png").exists()
+
+
+def test_import_refuses_an_image_the_sidecar_doesnt_list(library: Path) -> None:
+    record_generated(Path(ARMORED), staged(library, "mira-armored-v01.png"), Generated("Codex"))
+    other = staged(library, "Someone Else.png")
+    with pytest.raises(BookError, match="lists mira-armored-v01.png as its image, not "
+                                        "Someone Else.png"):
+        import_image(Path(ARMORED), other, Import())
+    assert other.exists() and not (library / MIRA / "pics" / "mira-armored-v01.png").exists()
+
+
+def test_import_never_overwrites(library: Path) -> None:
+    image = staged(library, "mira-portrait-v01-take2.png")
+    with pytest.raises(BookError, match="already has an imported image"):
+        import_image(Path(f"{MIRA}/pics/mira-portrait-v01.prompt.md"), image, Import())
+    assert (library / PORTRAIT).read_bytes() == b"\x89PNG fake" and image.exists()
+
+
+def test_import_keeps_the_staged_image_if_the_sidecar_cant_be_written(
+        library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    image = staged(library, "mira-armored-v01.png")
+    before = (library / ARMORED).read_bytes()
+
+    def fail(path: Path, text: str) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sidecar, "write", fail)
+    with pytest.raises(OSError, match="disk full"):
+        import_image(Path(ARMORED), image, Import())
+    assert image.exists() and (library / ARMORED).read_bytes() == before
+    assert not (library / MIRA / "pics" / "mira-armored-v01.png").exists()
+
+
+def test_an_imported_image_leaves_the_library_check_clean(library: Path) -> None:
+    import_image(Path(ARMORED), staged(library, "mira-armored-v01.png"), Import())
+    findings = check_library(library).findings
+    assert not [f for f in findings if f.code in (Code.PENDING_PROMPT, Code.BAD_SIDECAR)]
+
+
+def test_cli_generated_and_import(library: Path, capsys: Capture) -> None:
+    staged(library, "mira-armored-v01.png")
+    code, out, _ = run(capsys, "sidecar", "generated", ARMORED,
+                       "_incoming/images/mira-armored-v01.png", "--tool", "Codex", "--note",
+                       "Codex original: generated_images/a/b.png")
+    assert code == 0 and out == f"Recorded in {ARMORED}\n"
+    code, out, _ = run(capsys, "sidecar", "import", ARMORED,
+                       "_incoming/images/mira-armored-v01.png")
+    assert code == 0 and out == f"Imported: {MIRA}/pics/mira-armored-v01.png\n"
+    code, _, err = run(capsys, "sidecar", "import", ARMORED,
+                       "_incoming/images/mira-armored-v01.png")
+    assert code == 2 and err.startswith("error: ") and "isn't a file" in err
 

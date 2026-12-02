@@ -2,7 +2,8 @@
 
 check walks the library and reports, one line each, what the tools and skills can't
 use as it is, with its path and what to do about it, grouped by series. sidecar new
-creates a prompt sidecar for book-images, and sidecar check checks sidecars' form.
+creates a prompt sidecar for book-images, sidecar check checks sidecars' form, and
+sidecar generated and sidecar import record what happens to the image.
 """
 
 from __future__ import annotations
@@ -19,7 +20,16 @@ from book_companion.core.cli import FORMATTER, utf8_streams
 from book_companion.core.errors import BookError
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
-from book_companion.library.sidecars import NewSidecar, as_json, check, create
+from book_companion.library.sidecars import (
+    Generated,
+    Import,
+    NewSidecar,
+    as_json,
+    check,
+    create,
+    import_image,
+    record_generated,
+)
 
 SEVERITY_HEADINGS = {
     Severity.ERROR: "errors: a tool or skill can't use this as it is; the exit status is then 1",
@@ -81,6 +91,36 @@ reads it.
 exit status: 0 if every sidecar can be used, 1 if one has a problem.
 """
 
+GENERATED_EPILOG = """\
+Use it when you made the image yourself, with a tool you run; book-images'
+generate_book_image.py does it for Codex. The image must be in
+_incoming/images/, named after the sidecar (NAME.png, or NAME-take2.png and so
+on), and the sidecar must pass book-library sidecar check and have no
+imported image yet.
+
+It sets Status to "image generated with TOOL; not yet imported", adds the
+image to Original image filename (earlier takes stay listed), sets Image model
+and Cost to what you give or "not reported (TOOL)", and adds --note to Notes.
+
+exit status: 0 if it was recorded, 2 if not.
+"""
+
+IMPORT_EPILOG = """\
+It copies the image from _incoming/images/ into the sidecar's pics/, named
+after the sidecar with the image's own extension, and checks that the copy is
+exact. Then it records the import in the sidecar: Status, Original image
+filename (only this image; other takes it listed go to Notes) and Imported
+(today), and Image model and Cost if given. Only then does it remove the image
+from _incoming/images/. It never overwrites a file.
+
+The sidecar must pass book-library sidecar check and have no imported image
+yet. An image not named after the sidecar is imported only if the sidecar
+lists no other image as its own; which sidecar an image belongs to is yours to
+decide.
+
+exit status: 0 if it was imported, 2 if not.
+"""
+
 
 def check_epilog() -> str:
     """Every rule of the check, by severity, from RULES, then the notes."""
@@ -103,6 +143,8 @@ class Command(StrEnum):
 class SidecarCommand(StrEnum):
     NEW = "new"
     CHECK = "check"
+    GENERATED = "generated"
+    IMPORT = "import"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -119,8 +161,9 @@ def build_parser() -> argparse.ArgumentParser:
                                    "(default: the current folder)")
 
     sidecar = sub.add_parser(
-        Command.SIDECAR, help="create a prompt sidecar, or check sidecars",
-        description="Create a prompt sidecar for book-images, or check sidecars' form.",
+        Command.SIDECAR, help="create, check and update the prompt sidecars of images",
+        description="Create a prompt sidecar for book-images, check sidecars' form, and "
+                    "record when an image is made from one or imported.",
         epilog=SIDECAR_EPILOG, formatter_class=FORMATTER)
     actions = sidecar.add_subparsers(dest="action", required=True)
     new = actions.add_parser(
@@ -153,6 +196,33 @@ def build_parser() -> argparse.ArgumentParser:
     checks.add_argument("--json", action="store_true",
                         help="print JSON with each sidecar's problems, prompt and reference "
                              "pictures")
+
+    generated = actions.add_parser(
+        SidecarCommand.GENERATED, help="record an image made from a sidecar's prompt",
+        description="Record in a sidecar that an image was made from its prompt.",
+        epilog=GENERATED_EPILOG, formatter_class=FORMATTER)
+    generated.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
+    generated.add_argument("image", type=Path, help="the new image, in _incoming/images/")
+    generated.add_argument("--tool", required=True,
+                           help="the tool that made it, such as Codex")
+    generated.add_argument("--image-model", default="",
+                           help="the model, only as the tool reports it")
+    generated.add_argument("--cost", default="", help="the cost, only as the tool reports it")
+    generated.add_argument("--note", default="",
+                           help="a line for Notes, such as where the tool keeps its original")
+
+    imports = actions.add_parser(
+        SidecarCommand.IMPORT, help="move an image into pics/ and record it in its sidecar",
+        description="Move an image from _incoming/images/ into its sidecar's pics/, and "
+                    "record the import in the sidecar.",
+        epilog=IMPORT_EPILOG, formatter_class=FORMATTER)
+    imports.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
+    imports.add_argument("image", type=Path, help="the image, in _incoming/images/")
+    imports.add_argument("--prompt-changed", action="store_true",
+                         help="the user changed the prompt before making the image")
+    imports.add_argument("--image-model", default="",
+                         help="the model, only as the user or tool says")
+    imports.add_argument("--cost", default="", help="the cost, only as the user or tool says")
     return parser
 
 
@@ -184,16 +254,28 @@ def _shown(path: Path) -> str:
 
 
 def run_sidecar(args: argparse.Namespace) -> int:
-    if args.action == SidecarCommand.NEW:
-        details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set)
-        try:
-            path = create(args.entity, args.name, details)
-        except (BookError, OSError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        print(_shown(path))
-        return 0
+    if args.action == SidecarCommand.CHECK:
+        return _check_sidecars(args)
+    try:
+        if args.action == SidecarCommand.NEW:
+            details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set)
+            print(_shown(create(args.entity, args.name, details)))
+        elif args.action == SidecarCommand.GENERATED:
+            made = Generated(args.tool, args.image_model, args.cost, args.note)
+            print(f"Recorded in {_shown(record_generated(args.sidecar, args.image, made))}")
+        else:
+            request = Import(args.prompt_changed, args.image_model, args.cost)
+            imported = import_image(args.sidecar, args.image, request)
+            print(f"Imported: {_shown(imported.image)}")
+            if imported.other_takes:
+                print(f"Other takes it listed, not imported: {', '.join(imported.other_takes)}")
+    except (BookError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
+
+def _check_sidecars(args: argparse.Namespace) -> int:
     results = [check(path) for path in args.sidecars]
     if args.json:
         print(json.dumps([as_json(result) for result in results], indent=2))

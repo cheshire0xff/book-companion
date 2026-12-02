@@ -56,7 +56,7 @@ def _pics(root: Path, pics: Path) -> list[Finding]:
                 found.append(Finding(
                     Code.IMAGE_WITHOUT_PROMPT, path, f"has no {path.stem}{PROMPT_SUFFIX} sidecar.",
                     "Write one from the information available, marking unknowns as unknown "
-                    "(book-images, importing step 6)."))
+                    "(book-images, importing step 3)."))
         elif path.name.endswith(PROMPT_SUFFIX):
             found += _sidecar(root, path)
             if path.name.removesuffix(PROMPT_SUFFIX) not in image_stems:
