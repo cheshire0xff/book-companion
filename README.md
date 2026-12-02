@@ -20,7 +20,7 @@ You can also just ask in plain language; the agent picks the skill from its desc
 The tools and the library are separate. You install the plugin and the `book-search` command once, then work from your library folder.
 
 1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images with it. Everything else works without it.
-2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
+2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check, and prompt sidecars for images) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
 
    ```shell
    uv tool install git+https://github.com/cheshire0xff/book-companion
@@ -96,7 +96,7 @@ Add the word `skimpy` to a request to give a woman a more revealing fantasy outf
 ### Make it yourself
 
 1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
-2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It also checks earlier prompts, to keep the character or place consistent while varying the pose, framing, lighting and colors. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
+2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. `book-library sidecar new` creates it with the version, reading progress and dates filled in, and `book-library sidecar check` checks its form once the agent has written the rest. If you want to attach existing pictures, the sidecar lists them under **Reference pictures**, in order. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It also checks earlier prompts, to keep the character or place consistent while varying the pose, framing, lighting and colors. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
 3. Copy the prompt into ChatGPT Images, or any other image generator, and generate the image.
 4. Download the image into `_incoming/images/` and keep its original filename.
 5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
@@ -107,7 +107,7 @@ The agent matches the filename to the prepared prompt sidecar, moves or renames 
 
 Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
 
-The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt.
+The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. The script sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar.
 
 Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
@@ -168,7 +168,7 @@ Run `book-library check` in your library folder (or `book-library check path/to/
 ```
 
 - **Errors** are things the tools or skills can't use as they are: missing files, a `book-html/` that `book-search` can't read, or reading progress that is invalid or names a chapter the book doesn't have. With an error, the command exits with status 1.
-- **Warnings** work but go against the library's layout: a book memory of a book not marked finished (a spoiler risk), an image without its prompt sidecar, or a folder name that isn't a slug.
+- **Warnings** work but go against the library's layout: a book memory of a book not marked finished (a spoiler risk), an image without its prompt sidecar, a sidecar missing part of the template or listing a reference picture that isn't in the library, or a folder name that isn't a slug.
 - **Waiting** lines are next steps, not problems: EPUBs and images in `_incoming/`, and prompts whose images aren't imported yet.
 
 `book-library check --help` lists every rule, by severity, and what isn't checked. The check only reads; it never moves, fixes or deletes anything. Like `book-search check`, it shows no titles or text. The skills run it after importing a book or an image.
@@ -185,17 +185,17 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt to generate-image, and reject_image.py, which saves rejected images
+│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt and reference pictures to generate-image, and reject_image.py, which saves rejected images
 │   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex) and contact_sheet.py (the numbered overview)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books
 ├── pyproject.toml, uv.lock     # uv project; provides the `book-search`, `book-convert`, `book-library` and `book-view` commands
 ├── src/book_companion/
-│   ├── core/                   # library layout, book structure, reading progress, spoiler boundary
+│   ├── core/                   # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
 │   ├── search/                 # the book-search command
 │   ├── convert/                # the book-convert command
-│   ├── library/                # the book-library command (the library check)
+│   ├── library/                # the book-library command (the library check, sidecar new and check)
 │   └── view/                   # the book-view command (local notes and image viewer)
 └── tests/
 ```

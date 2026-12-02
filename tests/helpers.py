@@ -121,6 +121,29 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
+def sidecar(title: str = "Mira", references: str = "- None.",
+            prompt: str = "> A woman with grey eyes.") -> str:
+    """A prompt sidecar that book-library sidecar check passes."""
+    return (f"# Image prompt: {title}\n\n"
+            "- Entity: Mira Vale\n"
+            "- Depicts: current reading progress\n"
+            "- Reading progress at preparation: volume 2, part 1, chapter 2 "
+            "(status: reading, updated 2026-11-08)\n"
+            "- Prepared: 2026-11-08\n"
+            "- Prompt model: unknown\n"
+            "- Status: prompt prepared; image not yet generated\n"
+            "- Original image filename: not supplied yet\n"
+            "- Imported: not yet\n"
+            "- Image model: not supplied yet\n"
+            "- Cost: not supplied\n\n"
+            "## Source-backed details\n- Grey eyes — [First Night, chapter 1]\n\n"
+            "## Inferences\n- None.\n\n"
+            "## Creative choices\n- A plain grey cloak.\n\n"
+            f"## Prompt\n{prompt}\n\n"
+            f"## Reference pictures\n{references}\n\n"
+            "## Notes\n- None.\n")
+
+
 def make_volume(book_dir: Path, title: str, files: list[tuple[str, str]], toc: Toc) -> Path:
     """A book folder as book-import leaves it: the EPUB, both conversions and metadata.md."""
     make_book(book_dir, title, files, toc)
@@ -149,8 +172,10 @@ def make_library(root: Path) -> Path:
     write(mira / "description.md", "# Mira Vale\n")
     (mira / "pics").mkdir()
     (mira / "pics" / "mira-portrait-v01.png").write_bytes(b"\x89PNG fake")
-    write(mira / "pics" / "mira-portrait-v01.prompt.md", "# Image prompt: Mira\n")
-    write(mira / "pics" / "mira-armored-v01.prompt.md", "# Image prompt: Mira, armored\n")
+    write(mira / "pics" / "mira-portrait-v01.prompt.md", sidecar())
+    write(mira / "pics" / "mira-armored-v01.prompt.md", sidecar(
+        "Mira, armored", "1. `books/jane-doe/night-saga/characters/mira-vale/pics/"
+                         "mira-portrait-v01.png`: her face"))
     write(series / "locations" / "black-tower" / "description.md", "# The Black Tower\n")
 
     lone = make_volume(root / "books" / "jane-doe" / "standalone" / "lone-star", "Lone Star",

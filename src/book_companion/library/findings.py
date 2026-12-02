@@ -37,6 +37,8 @@ class Code(StrEnum):
     # entities
     NO_DESCRIPTION = "no-description"
     IMAGE_WITHOUT_PROMPT = "image-without-prompt"
+    BAD_SIDECAR = "bad-sidecar"
+    MISSING_REFERENCE = "missing-reference"
     PENDING_PROMPT = "pending-prompt"
     # files where they don't belong, and files to import
     STRAY_FILE = "stray-file"
@@ -106,6 +108,15 @@ RULES: dict[Code, Rule] = {
     Code.NO_DESCRIPTION: Rule(Severity.WARNING, "an entity folder without description.md"),
     Code.IMAGE_WITHOUT_PROMPT: Rule(
         Severity.WARNING, "an image in pics/ without its <name>.prompt.md sidecar"),
+    Code.BAD_SIDECAR: Rule(
+        Severity.WARNING,
+        "a .prompt.md sidecar in pics/ that book-library sidecar check reports: a header "
+        "field or section of the template missing or empty, a prompt line not quoted with "
+        "'>', or reference pictures it can't read"),
+    Code.MISSING_REFERENCE: Rule(
+        Severity.WARNING,
+        "a reference picture listed in a sidecar in pics/ that isn't in the library, such as "
+        "one moved or renamed"),
     Code.PENDING_PROMPT: Rule(
         Severity.WAITING, "a .prompt.md sidecar in pics/ whose image isn't imported yet"),
     Code.STRAY_FILE: Rule(

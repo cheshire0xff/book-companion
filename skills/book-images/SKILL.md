@@ -41,7 +41,7 @@ Do not automate an image generator's website or browser to submit prompts, extra
 8. Avoid adding plot spoilers through costumes, injuries, relationships, locations, props, transformations, or character states that occur after the checkpoint.
 9. Write a self-contained prompt in plain language, without syntax that only some image generators understand, unless the user asks for it. Do not require the image model to know the book or recognize character names; describe the visible subject and context explicitly.
 10. Do not include contradictory requirements. Prioritize the details that matter most to the requested composition.
-11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. The image generator receives them with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list their paths in that order under **Notes**. Codex can use up to 5.
+11. If the image should start from existing pictures, such as to keep a character's face or redraw a picture in another style, use only pictures the user chose or agreed to. The image generator receives them with the prompt, so none may show anything from after the checkpoint or the moment this image depicts. Say in the prompt what each one is for, in the order they are attached, and list them in that order under **Reference pictures** in the sidecar (section 2). Codex can use up to 5.
 
 ### Entity profile
 
@@ -102,7 +102,18 @@ This is off by default. Use it only when the user puts the word `skimpy` in thei
 
 ## 2. Prompt sidecar
 
-Save the prompt in a Markdown sidecar next to the expected final image, whichever way the image will be made. Choose a stable, descriptive, versioned filename for the final library image and sidecar:
+Save the prompt in a Markdown sidecar next to the expected final image, whichever way the image will be made. Create it from the library root with:
+
+```shell
+book-library sidecar new <entity folder> <name> --title "<short description>" --depicts "<story point>" --prompt-model "<model>"
+```
+
+- `<name>` is the image's descriptive name without a version, such as `valka-full-body`. The command adds the next version not used in `pics/` or `_incoming/images/`, and prints the new sidecar's path. It never overwrites a file.
+- It fills in **Entity** (from the title of the entity's `description.md`, or else the folder's name), **Reading progress at preparation**, **Prepared**, and the fields about an image that isn't made yet. Leave out `--prompt-model` unless you know it for certain (see below).
+- Fill in its empty sections, then run `book-library sidecar check <sidecar>` and correct whatever it reports. It checks the form, not whether what the sidecar says is right.
+- If `book-library` doesn't know `sidecar`, tell the user to update it (step 2 of "Install" in the README), and write the sidecar by hand from the template below.
+
+The image and sidecar keep the same descriptive, versioned base name:
 
 ```text
 _incoming/images/<original-filename>                     # made by the user: keep the downloaded filename and extension
@@ -139,13 +150,27 @@ The sidecar should contain:
 ## Prompt
 > Paste-ready image prompt goes here.
 
+## Reference pictures
+- None.
+
 ## Notes
 - Any uncertainty, omitted detail, or continuity consideration.
 ```
 
+Every field and section must be there and not empty: write `unknown` in a field, or `- None.` in a section, when there is nothing for it. Quote every line of the prompt with `>`.
+
 List under **Source-backed details** only the details the prompt uses. Other findings belong in the entity's profile (see "Entity profile" in section 1), and a notable omission in **Notes**.
 
-Copy the reading progress exactly as the front matter gives it: `volume` (in a series), then `chapter` (with `part` when set) or `section`, plus `status` and `updated`. This is the boundary every detail in the sidecar and prompt was researched within. It stays as recorded even if the user reads further before generating or importing the image, because the image shows only what was known when the prompt was prepared.
+**Reference pictures** lists the pictures sent with the prompt (step 11 of section 1), numbered in the order they are attached. Give each one's path from the library root in backticks, then what it's for and the story point it shows:
+
+```markdown
+## Reference pictures
+1. `books/<author>/<series>/characters/<name>/pics/<name>-portrait-v02.png`: her face and hair; it shows volume 1, chapter 46
+```
+
+Without any, write `- None.`, with the reason if it helps, such as `- None: the user wanted a new face.` The image is made with exactly the pictures listed here, so a picture that isn't listed isn't sent. Each one must be in the library; if the user wants to attach a picture from elsewhere, ask them where in the library to save it first (such as the entity's `pics/refs/`). If you move or rename a picture, `book-library check` reports every sidecar that still lists its old path.
+
+`sidecar new` records the reading progress for you. When writing a sidecar by hand, copy it exactly as the front matter gives it: `volume` (in a series), then `chapter` (with `part` when set) or `section`, plus `status` and `updated`. This is the boundary every detail in the sidecar and prompt was researched within. It stays as recorded even if the user reads further before generating or importing the image, because the image shows only what was known when the prompt was prepared.
 
 Write **Prompt model** only when you know for certain which model you are, with your reasoning effort if you know it; otherwise `unknown`. **Image model** and **Cost** describe the generated image, and you cannot see either: record them as the user gives them, at import or in a later conversation (a cost may be dollars, credits, or none for an image included in a subscription). Never guess the image model from the image or from what its generator usually uses. For an image you generated, section 3 says what to record.
 
@@ -153,7 +178,7 @@ When the user makes the image, assume they paste the prepared prompt unchanged. 
 
 When handing over a prompt for the user to paste, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
 
-- which pictures to attach, if any, and in what order;
+- which pictures to attach, if any: those under **Reference pictures**, in that order;
 - that the user should download the image into `_incoming/images/` and leave its filename unchanged (give the full path if the filename is already known);
 - that they should then ask you to import it;
 - that if they change the prompt before generating, they should tell you what they changed.
@@ -165,7 +190,7 @@ Do not imply that the image generator sends the image directly into the workspac
 First read `../generate-image/SKILL.md` and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that file is missing, you can't generate images: tell the user. For a single image, give them the prompt to paste instead (section 2).
 
 1. Save the sidecar first. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar.
-2. Generate the image from the sidecar's prompt, word for word. With Codex, use the script below. With another tool, save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension. If that name is taken, add `-take2`, `-take3` and so on. Never overwrite a file. If Codex isn't installed or isn't signed in with ChatGPT, tell the user. For a single image, give them the prompt to paste instead (section 2).
+2. Generate the image from the sidecar's prompt, word for word, with the pictures under **Reference pictures**, in that order. With Codex, use the script below. With another tool, run `book-library sidecar check` on the sidecar first, and save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension. If that name is taken, add `-take2`, `-take3` and so on. Never overwrite a file. If Codex isn't installed or isn't signed in with ChatGPT, tell the user. For a single image, give them the prompt to paste instead (section 2).
 3. Update the sidecar:
    - **Status**: `image generated with <tool>; not yet imported`
    - **Original image filename**: the name of the file in `_incoming/images/`. If there are several takes, list them all.
@@ -182,8 +207,9 @@ Run this from the library root, and allow up to 10 minutes:
 uv run --script <this skill's folder>/generate_book_image.py <path to the .prompt.md sidecar>
 ```
 
-- Add `--reference <picture>` for each picture listed for this in **Notes**, in the same order (up to 5).
-- The script passes the sidecar's exact prompt and these pictures to the `generate-image` script, which runs Codex once. It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of Codex's original. More images from the same prompt get `-take2`, `-take3` and so on.
+- It runs `book-library sidecar check` on the sidecar first, and makes nothing if that reports a problem. Correct the sidecar and run it again.
+- It sends the pictures under **Reference pictures**, in that order (up to 5); there's no other way to add one.
+- It passes the sidecar's exact prompt and these pictures to the `generate-image` script, which runs Codex once. It saves an exact copy of Codex's image in `_incoming/images/`, named after the sidecar, and prints the paths of the copy and of Codex's original. More images from the same prompt get `-take2`, `-take3` and so on.
 
 ### Several images at once
 
@@ -198,7 +224,7 @@ Follow "Several images at once" in `../generate-image/SKILL.md`, and:
    - **Face chosen:** use the same facial choices in every prompt, taken from the chosen image's sidecar. Attach that image as a reference only if the user agrees, following step 11 of section 1.
    - **Either way:** never use an image from this set as a reference for another image in it.
 2. **Keywords.** Any keywords in the request apply to all of its images. Check every rule for each image, and record the evidence in each sidecar. For example, every moment used for `skimpy` must be allowed. If a keyword can't be used for the whole set, ask before generating anything.
-3. **Sidecars.** Give each image its own complete sidecar and prompt, with the next version numbers not used in `pics/`, in order. Numbers of rejected images can be used again. Save each sidecar just before generating its image, so stopping early doesn't leave unused ones behind. Add `Image 2 of 5, made together on <YYYY-MM-DD>` to **Notes**, with that image's number, so the numbers still work in a later conversation.
+3. **Sidecars.** Give each image its own complete sidecar and prompt. Create each one just before generating its image, so stopping early doesn't leave unused ones behind, with `book-library sidecar new` and `--set <N>/<M>`, such as `--set 2/5` for the second of five. That gives the images the next versions in order, and adds `Image 2 of 5, made together on <YYYY-MM-DD>` to **Notes**, so the numbers still work in a later conversation.
 4. **Choosing.** List the images in the same order in the overview. When you ask which ones stay, say that you'll import those and move the others to `_rejected/` with their sidecars, and that they can add why, such as "keep 2 and 4, 1 has a weird hand". Reasons are optional, so don't ask for missing ones. Once the user has clearly chosen:
    - Import the ones that stay (section 4), and check them. Don't renumber them.
    - Then save each of the others as a rejected image (section 5). This replaces deleting them in `generate-image`. Include only images made for this request, and leave the profile as it is.
@@ -212,7 +238,7 @@ Follow "Several images at once" in `../generate-image/SKILL.md`, and:
 3. Move it into the appropriate entity's `pics/` directory, copying and verifying the destination before removing the staged file so the staging directory does not accumulate already-imported images. Never delete the only copy before verifying the destination.
 4. Use the prepared descriptive, versioned base filename for the library copy, retaining the source image's file extension. Never overwrite an existing image. If the intended destination already exists, choose a new version suffix and update the prompt sidecar accordingly.
 5. Keep the corresponding prompt sidecar beside the image. Update its status to `image imported; prompt used as prepared` (or `image imported; prompt changed by user`, following the rules in section 2), and record the original staged filename in its `Original image filename` field (only the imported one; mention any other takes in **Notes**) and today's date in `Imported`. Leave `Reading progress at preparation` as it is. If the user mentions the image model or cost, record them too (see section 2).
-6. If there is no prompt sidecar, create one only from information actually available. Mark unknowns as unknown (including `Reading progress at preparation`, unless the user tells you); do not fabricate the exact prompt.
+6. If there is no prompt sidecar, create one from the template in section 2, only from information actually available. Mark unknowns as unknown (including `Reading progress at preparation`, unless the user tells you, and `- Unknown.` under **Reference pictures**); do not fabricate the exact prompt.
 7. If the entity still has no `description.md` and the sidecar lists source-backed details, create the profile from the sidecar's source-backed details and inferences, following "Entity profile" in section 1. Without such details, leave it missing; never write a profile from the image.
 8. If the user asks for a new version, preserve earlier versions.
 9. Do not silently edit, crop, re-encode, or otherwise modify the image. Perform image transformations only when requested.
