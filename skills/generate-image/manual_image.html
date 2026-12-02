@@ -140,8 +140,7 @@ async function load() {
     $("refs-section").hidden = false;
     $("bring-step").textContent = "3";
     $("use-step").textContent = "4";
-    const folders = new Set(info.reference_paths.map((path) => path.replace(/[\\/][^\\/]*$/, "")));
-    $("refs-folder").textContent = [...folders].join(", ");
+    $("refs-folder").textContent = info.reference_folders.join(", ");
     info.references.forEach((name, index) => {
       const card = document.createElement("div");
       card.className = "ref";
@@ -278,7 +277,7 @@ async function pollWaiting() {
     const card = document.createElement("div");
     card.className = "thumb";
     const img = document.createElement("img");
-    const url = base + "waiting/" + encodeURIComponent(name) + "?t=" + Date.now();
+    const url = base + "waiting/" + encodeURIComponent(name);
     img.src = url;
     img.alt = name;
     const label = document.createElement("div");
@@ -326,17 +325,16 @@ $("use").addEventListener("click", async () => {
   }
 });
 
-async function cancel() {
+async function cancel(status) {
   const result = await send("cancel", {});
   if (result.error) {
-    $("use-status").textContent = result.error;
-    $("drop-status").textContent = result.error;
+    status.textContent = result.error;
   } else {
     finish("Cancelled. No image was saved.");
   }
 }
-$("cancel").addEventListener("click", cancel);
-$("cancel-early").addEventListener("click", cancel);
+$("cancel").addEventListener("click", () => cancel($("use-status")));
+$("cancel-early").addEventListener("click", () => cancel($("drop-status")));
 
 load().catch(() => {
   $("prompt").textContent = "The script isn't running any more. Ask for the image again.";

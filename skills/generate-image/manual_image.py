@@ -119,10 +119,9 @@ class Session:
     token: str = field(default_factory=lambda: secrets.token_urlsafe(18))
     saved: Saved | None = None
     cancelled: bool = False
-    closed: bool = False  # the script has stopped waiting
-    done: threading.Event = field(default_factory=threading.Event)
+    done: threading.Event = field(default_factory=threading.Event)  # nothing more is taken
     lock: threading.Lock = field(default_factory=threading.Lock)
-    before: frozenset[str] = frozenset()
+    before: frozenset[str] = field(init=False)  # images in the folder before the page opened
 
     def __post_init__(self) -> None:
         self.before = frozenset(path.name for path in self._images())
@@ -136,9 +135,9 @@ class Session:
         return {
             "prompt": self.prompt,
             "references": [reference.name for reference in self.references],
-            "reference_paths": [str(reference.resolve()) for reference in self.references],
+            "reference_folders": sorted({str(reference.resolve().parent)
+                                         for reference in self.references}),
             "folder": str(self.output.parent.resolve()),
-            "output": self.output.stem,
         }
 
     def waiting(self) -> list[Path]:
@@ -147,6 +146,9 @@ class Session:
         return [path for path in self._images()
                 if path.name not in self.before and not self._skipped(path)
                 and path.stat().st_size > 0]
+
+    def find_waiting(self, name: str) -> Path | None:
+        return next((path for path in self.waiting() if path.name == name), None)
 
     def _skipped(self, image: Path) -> bool:
         own = image.stem.lower() == self.output.stem.lower()
@@ -168,7 +170,7 @@ class Session:
 
     def take_waiting(self, name: str, details: Details) -> Saved:
         """Give an image the user saved into the folder the output's name."""
-        image = next((path for path in self.waiting() if path.name == name), None)
+        image = self.find_waiting(name)
         if image is None:
             raise ManualError(f"{name} isn't waiting in {self.output.parent} any more")
         with image.open("rb") as file:
@@ -195,14 +197,14 @@ class Session:
     def close(self) -> None:
         """Refuse what the page sends from now on, once a save in progress is done."""
         with self.lock:
-            self.closed = True
+            self.done.set()
 
     def _check_open(self) -> None:
         if self.saved is not None:
             raise ManualError(f"the image is already saved as {self.saved.path.name}")
         if self.cancelled:
             raise ManualError("this page was cancelled")
-        if self.closed:
+        if self.done.is_set():
             raise ManualError("the script has stopped waiting, so nothing was saved")
 
 
@@ -257,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
         expected = f"127.0.0.1:{self.server.server_address[1]}"
         prefix = f"/{self.server.session.token}/"
         if self.headers.get("Host") != expected or not self.path.startswith(prefix):
-            self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
+            self._not_found()
             return None
         return unquote(self.path[len(prefix):].split("?", 1)[0])
 
@@ -269,6 +271,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
+
+    def _not_found(self) -> None:
+        self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
 
     def _json(self, value: object, status: HTTPStatus = HTTPStatus.OK) -> None:
         self._send(status, json.dumps(value).encode(), "application/json")
@@ -288,21 +293,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(session.info())
         elif route == "waiting":
             self._json([path.name for path in session.waiting()])
-        elif route.startswith("reference/") and route[10:].isdigit():
-            number = int(route[10:])
-            if not 1 <= number <= len(session.references):
-                self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
-            else:
-                self._file(session.references[number - 1])
-        elif route.startswith("waiting/"):
-            name = route[8:]
-            image = next((path for path in session.waiting() if path.name == name), None)
-            if image is None:
-                self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
-            else:
-                self._file(image)
+        elif (number := route.removeprefix("reference/")).isdigit() and (
+            1 <= int(number) <= len(session.references)
+        ):
+            self._file(session.references[int(number) - 1])
+        elif route.startswith("waiting/") and (
+            image := session.find_waiting(route.removeprefix("waiting/"))
+        ):
+            self._file(image)
         else:
-            self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
+            self._not_found()
 
     def do_POST(self) -> None:  # noqa: N802
         route = self._route()
@@ -310,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
         if route is None:
             return
         if route not in ("save", "cancel"):
-            self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
+            self._not_found()
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -368,21 +368,22 @@ class Server(ThreadingHTTPServer):
 def run(session: Session, timeout_minutes: float, open_browser: bool = True) -> Saved:
     """Serve the page until the user saves an image or cancels, or the time runs out."""
     with Server(session) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        # A short poll interval lets shutdown() return quickly once the wait is over.
+        thread = threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True
+        )
         thread.start()
         print(f"Page: {server.url}", flush=True)
         if open_browser and not webbrowser.open(server.url):
             print("Couldn't open a browser; open the page's address yourself.", flush=True)
-        finished = session.done.wait(timeout_minutes * 60)
+        session.done.wait(timeout_minutes * 60)
         session.close()
         server.shutdown()
     if session.saved is not None:
         return session.saved
     if session.cancelled:
         raise ManualError("the user cancelled on the page")
-    if not finished:
-        raise ManualError(f"nobody finished the page in {timeout_minutes:g} minutes")
-    raise ManualError("the page stopped without an image")
+    raise ManualError(f"nobody finished the page in {timeout_minutes:g} minutes")
 
 
 def report(saved: Saved) -> str:

@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 import generate_book_image
-from book_companion.core import sidecar
+import manual_image
+from book_companion.core import layout, sidecar
+from book_companion.library import sidecars
 from generate_book_image import Request, SidecarError
 from helpers import make_library, write
 
@@ -99,6 +101,14 @@ def test_choose_output_needs_a_sidecar_and_the_library_root(
 def test_choose_output_skips_a_name_used_with_another_extension(library: Path) -> None:
     (library / "_incoming" / "images" / "mira-armored-v01.jpg").touch()
     assert generate_book_image.choose_output(ARMORED).name == "mira-armored-v01-take2.png"
+
+
+def test_the_copied_naming_rules_match_book_library() -> None:
+    """The skill scripts can't import the package, so they keep copies of its rules."""
+    assert generate_book_image.SIDECAR_NAMED == sidecars._SIDECAR_NAMED.pattern
+    assert set(generate_book_image.IMAGE_SUFFIXES) == layout.IMAGE_SUFFIXES
+    assert manual_image.IMAGE_SUFFIXES == layout.IMAGE_SUFFIXES
+    assert generate_book_image.PROMPT_SUFFIX == layout.PROMPT_SUFFIX
 
 
 def test_the_shared_scripts_are_in_the_next_skill_folder() -> None:

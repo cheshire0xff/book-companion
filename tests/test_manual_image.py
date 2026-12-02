@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import generate_book_image
 import manual_image
 from manual_image import Details, ManualError, Saved, Server, Session
 
@@ -37,7 +38,9 @@ def session(folder: Path, tmp_path: Path) -> Session:
 @pytest.fixture
 def server(session: Session) -> Iterator[Server]:
     with Server(session) as running:
-        thread = threading.Thread(target=running.serve_forever, daemon=True)
+        thread = threading.Thread(
+            target=running.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
         thread.start()
         yield running
         running.shutdown()
@@ -109,6 +112,7 @@ def test_the_page_and_its_prompt_are_served_under_the_token(
     info = json.loads(get(server, "info"))
     assert info["prompt"] == "A woman with grey eyes."
     assert info["references"] == ["face.png"]
+    assert info["reference_folders"] == [str(session.references[0].resolve().parent)]
     assert get(server, "reference/1") == PNG
 
 
@@ -288,7 +292,7 @@ def test_a_failed_move_leaves_no_copy_behind(
 
 
 def test_images_named_after_something_else_arent_offered(folder: Path) -> None:
-    pattern = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-v\d+(?:-take\d+)?")
+    pattern = re.compile(generate_book_image.SIDECAR_NAMED)
     session = Session("A.", folder / "mira-v01.png", [], pattern)
     (folder / "valka-v03.png").write_bytes(PNG)  # Codex, saving for another sidecar
     (folder / "mira-v01.jpg").write_bytes(JPEG)  # the output's own name
