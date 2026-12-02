@@ -12,7 +12,7 @@ Other skills use it too. They decide what the image shows, how to write its prom
 
 ## Rules
 
-- **Tool:** use the tool the user chooses. If they don't choose one, use Codex if they have it. Otherwise, for a single image, open the manual page (below), so they can make it in any image generator; if they'd rather, give them the prompt to paste. Never say you made an image when the user made it, or when you only wrote a prompt.
+- **Tool:** use the tool the user chooses. If they don't choose one, use Codex if they have it. Otherwise, for a single image, open the manual page (below), so they can make it in any image generator. Whenever the user makes the image, use the page: don't give them the prompt to paste instead. Never say you made an image when the user made it, or when you only wrote a prompt.
 - **One image per request**, unless the user asks for more (see "Several images at once"). Don't make another or switch tools without asking, even when the image has mistakes or the run fails. Each run can use the user's limits, credits or money.
 - **No unexpected costs:** don't use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost, not even when another tool fails.
 - **No website automation:** don't use an image generator's website or a browser to submit prompts or download images.
@@ -33,11 +33,11 @@ If it fails, report the error and stop. Say so if it may still have made an imag
 
 When the user asks for a number of images, as in `5 wallpapers of a snowy forest`, that number is their OK for that many. If it's more than 10, confirm it first, because it uses much more of their limits or money. An image with mistakes still counts.
 
-Only do this with a tool you can run yourself; the manual page makes one image at a time. Never give the user several prompts to make by hand: keeping track of which image belongs to which prompt is too easy to get wrong.
+Only do this with a tool you can run yourself; the manual page makes one image at a time. Never ask the user to make several images: keeping track of which image belongs to which prompt is too easy to get wrong.
 
-1. Before any other work, check that you can use the tool. With Codex, run the script below with only `--check`, which doesn't make an image. With another tool, check the way that tool allows, and get the user's OK first, as "Another tool" says. If you can't use the tool, tell the user that making several images at once needs one you can run, and offer a prompt for one image instead. Passing the check doesn't mean there are enough limits or credits left.
+1. Before any other work, check that you can use the tool. With Codex, run the script below with only `--check`, which doesn't make an image. With another tool, check the way that tool allows, and get the user's OK first, as "Another tool" says. If you can't use the tool, tell the user that making several images at once needs one you can run, and offer one image through the manual page instead. Passing the check doesn't mean there are enough limits or credits left.
 2. Plan all the images before making any, so that each one is clearly different. Keep everything the user asked for in all of them, and vary what they left open. If they want the same prompt repeated, repeat it unchanged. Give each image its own new filename, in order.
-3. Make them one after another, following the steps above. If one fails or is refused, stop. Report what was made and what wasn't, and continue only if the user agrees. Don't give them the remaining prompts to make by hand. If they don't want to continue, let them choose from the images that were made.
+3. Make them one after another, following the steps above. If one fails or is refused, stop. Report what was made and what wasn't, and continue only if the user agrees. Don't ask them to make the remaining images themselves. If they don't want to continue, let them choose from the images that were made.
 4. Make a numbered overview. It numbers the images in the order you list them, and doesn't change them:
 
    ```shell

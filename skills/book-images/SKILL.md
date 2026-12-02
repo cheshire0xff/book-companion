@@ -17,11 +17,10 @@ Before starting, read both shared rule files:
 
 Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is imported from `_incoming/images/` (section 4). The workflow doesn't depend on any one image generator. In between, the image is made in one of these ways:
 
-- **By the user, through the manual page.** This is the default when they want the image and you can run scripts (section 3). The page shows them the prompt and reference pictures to copy into the generator they use (ChatGPT Images, unless they say otherwise). They bring the image back to the page, which saves it in `_incoming/images/`, named after the sidecar.
-- **By the user, by hand.** When they ask only for the prompt, or the page can't run, they paste the prompt into their generator, download the image into `_incoming/images/`, and ask you to import it (section 2). You cannot access their account, gallery or browser downloads.
+- **By the user, through the manual page** (section 3). This is how the user makes every image. The page shows them the prompt and reference pictures to copy into the generator they use (ChatGPT Images, unless they say otherwise). They bring the image back to the page, which saves it in `_incoming/images/`, named after the sidecar. Don't give them the prompt to paste instead, and don't ask them to download images into `_incoming/images/` themselves. You cannot access their account, gallery or browser downloads.
 - **By you, with a tool you can run**, only when the user asks you to generate, draw or make the image, or asks for a number of images (section 3). This is optional. Use the tool the user chooses. If they don't choose one, use Codex if they have it; otherwise open the manual page.
 
-If it isn't clear whether they want the image or only the prompt, prepare the prompt and ask whether they'd like to make it through the page, or you to generate it if you can.
+If they ask only for the prompt, save the sidecar and offer to open the page. If it isn't clear who should make the image, prepare the prompt and ask whether they'd like to make it through the page, or you to generate it if you can. If the page can't run, such as when you can't run scripts, say so; the sidecar stays ready for when it can.
 
 Do not use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost arrangement, not even when another tool fails.
 
@@ -103,7 +102,7 @@ This is off by default. Use it only when the user puts the word `skimpy` in thei
 
 ## 2. Prompt sidecar
 
-Save the prompt in a Markdown sidecar next to the expected final image, whichever way the image will be made. Create it from the library root:
+Save the prompt in a Markdown sidecar next to the expected final image, whoever will make it. Create it from the library root:
 
 ```shell
 book-library sidecar new <entity folder> <name> --title "<short description>" --depicts "<story point>"
@@ -114,8 +113,7 @@ book-library sidecar new <entity folder> <name> --title "<short description>" --
 The image and sidecar share the same versioned base name:
 
 ```text
-_incoming/images/<original-filename>                     # made by the user by hand: keep the downloaded filename and extension
-_incoming/images/valka-full-body-v01.<ext>               # made with the manual page or by you: named after the sidecar
+_incoming/images/valka-full-body-v01.<ext>               # saved by the manual page or by you: named after the sidecar
 characters/valka-onderra/pics/valka-full-body-v01.<ext>  # prepared library base name, same extension
 characters/valka-onderra/pics/valka-full-body-v01.prompt.md
 ```
@@ -162,20 +160,11 @@ Write **Prompt model** only when you know for certain which model you are, with 
 
 The tools never change a sidecar after creating it: whether its image is made or imported shows in where the image is. Keep it up to date yourself with what only you learn, as described here and in section 4.
 
-When the user makes the image, assume they paste the prepared prompt unchanged. If they report the image without mentioning any change ("done"), leave the prompt as it is. If they say they changed it, replace it with the final prompt they give you, or describe what they changed in **Notes**. If they changed it but cannot give the final wording, keep the prepared prompt and say in **Notes** that the final prompt is unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
-
-When handing over a prompt for the user to paste by hand, present it paste-ready, say where the sidecar was saved (and the profile, if you created or added to one), and state:
-
-- which pictures to attach, if any: those under **Reference pictures**, in that order;
-- that the user should download the image into `_incoming/images/` and leave its filename unchanged (give the full path if the filename is already known);
-- that they should then ask you to import it;
-- that if they change the prompt before generating, they should tell you what they changed.
-
-Do not imply that the image generator sends the image directly into the workspace, and be explicit that the image has not been generated yet.
+When the user makes the image, assume they used the prepared prompt unchanged, unless the page reports a changed prompt or they tell you about one. Then replace the prompt with the final one, or describe what they changed in **Notes**. If they changed it but cannot give the final wording, keep the prepared prompt and say in **Notes** that the final prompt is unknown. Ask only when it is genuinely unclear, not as a routine confirmation.
 
 ## 3. Making the image with the manual page or a tool
 
-First read `../generate-image/SKILL.md` and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that file is missing, the page and the tools can't run: tell the user, and give them the prompt to paste by hand instead (section 2).
+First read `../generate-image/SKILL.md` and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that file is missing, the page and the tools can't run: tell the user, and leave the sidecar ready.
 
 1. Save the sidecar first. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar, until one of its images is imported; after that, make a new version of the sidecar with the same prompt.
 2. Make the image from the sidecar's prompt, word for word, with its reference pictures in order. For the manual page and Codex, use the script below. With another tool, check the sidecar first, and save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension (`-take2`, `-take3` and so on if that name is taken; never overwrite a file). Then write in **Image model** and **Cost** what the tool or the user reports, or `not reported (<tool>)`. If Codex isn't installed or isn't signed in with ChatGPT, tell the user, and offer the manual page instead.
@@ -208,7 +197,7 @@ It makes nothing if `book-library sidecar check` reports a problem, if the sidec
 
 A number of images in the request, as in `5 Valka skimpy`, means generating that many different images of that subject. A number that's part of something else, such as `chapter 46` or `v02`, doesn't count.
 
-This works only if you can generate the images yourself; the manual page makes one image at a time, so it doesn't count. Check that first, as `generate-image` says, before you research anything or write any files. If you can't, say so and offer one prompt for a single image. Don't prepare several for the user to make and import by hand.
+This works only if you can generate the images yourself; the manual page makes one image at a time, so it doesn't count. Check that first, as `generate-image` says, before you research anything or write any files. If you can't, say so and offer a single image through the manual page. Don't prepare several for the user to make.
 
 Follow "Several images at once" in `../generate-image/SKILL.md`, and:
 
@@ -227,7 +216,7 @@ Follow "Several images at once" in `../generate-image/SKILL.md`, and:
 ## 4. Importing a generated image
 
 1. Look for new images in `_incoming/images/` only. Do not search the user's general Downloads folder or other unrelated directories.
-2. An image named after a sidecar (its base name, or that with `-take2` and so on) belongs to that sidecar. If the sidecar has several takes waiting, or the image is one of several made at once, import only what the user chose. For an image with its own name, such as one the user made by hand: if it's the only image in `_incoming/images/` whose descriptive filename reasonably matches a pending prompt/entity, and it matches exactly one (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
+2. An image named after a sidecar (its base name, or that with `-take2` and so on) belongs to that sidecar. If the sidecar has several takes waiting, or the image is one of several made at once, import only what the user chose. For an image with its own name, such as one saved there without the page: if it's the only image in `_incoming/images/` whose descriptive filename reasonably matches a pending prompt/entity, and it matches exactly one (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
 3. If there is no prompt sidecar, create one with `sidecar new`, and fill it only from information actually available. Write `unknown` for what isn't known, including the reading progress and **Prepared** unless the user tells you, and `- Unknown.` under **Reference pictures**. Don't fabricate the exact prompt; without one, write `> Unknown.`
 4. If the user changed the prompt, record the final prompt they give you, or what they changed, as section 2 says.
 5. Import it from the library root with `book-library sidecar import <sidecar>`. Add the image's path after the sidecar if it has its own name, or to choose one of several takes. It copies the image into `pics/` under the sidecar's name, checks the copy, and only then removes the staged image; it doesn't change the sidecar. For an image with its own name, add `- Original image filename: <name>` to the sidecar's **Notes**, and write in **Image model** and **Cost** if the user mentions them. If it says the sidecar already has an imported image, ask the user whether to give this one a new version of the sidecar. If it fails otherwise, don't move or rename the files by hand; tell the user what it said.
