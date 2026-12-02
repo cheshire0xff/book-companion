@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import generate_book_image
+from book_companion.core import sidecar
 from generate_book_image import Request, SidecarError
 from helpers import make_library, write
 
@@ -61,7 +62,7 @@ def test_read_sidecar_asks_to_update_an_old_book_library(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def old(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
-        assert command[1:] == ["sidecar", "check", "--json", str(ARMORED)]
+        assert command[1:] == ["sidecar", "check", "--json", "--codex", str(ARMORED)]
         error = "book-library: error: argument command: invalid choice: 'sidecar'"
         return subprocess.CompletedProcess(command, 2, "", error)
 
@@ -139,12 +140,7 @@ def test_references_come_only_from_the_sidecar(monkeypatch: pytest.MonkeyPatch) 
         generate_book_image.main()
 
 
-# -- recording the image ------------------------------------------------------
-
-SAVED = (
-    "Saved: _incoming\\images\\mira-armored-v01.png\n"
-    "Original: C:\\Users\\u\\.codex\\generated_images\\019a-s1\\exec-1.png\n"
-)
+# -- what the sidecar must say ------------------------------------------------
 
 
 @needs_book_library
@@ -153,76 +149,11 @@ def test_read_sidecar_refuses_a_sidecar_whose_image_is_imported(library: Path) -
         generate_book_image.read_sidecar(PORTRAIT.with_suffix(".prompt.md"))
 
 
-def test_codex_note() -> None:
-    first = Path("_incoming", "images", "mira-armored-v01.png")
-    take2 = first.with_name("mira-armored-v01-take2.png")
-    assert generate_book_image.codex_note(SAVED, ARMORED, first) in (
-        "Codex original: generated_images/019a-s1/exec-1.png",  # on Windows
-        "Codex original: C:\\Users\\u\\.codex\\generated_images\\019a-s1\\exec-1.png",
-    )
-    posix = "Original: /home/u/.codex/generated_images/s2/exec-2.png\n"
-    assert generate_book_image.codex_note(posix, ARMORED, take2) == (
-        "Codex original of mira-armored-v01-take2.png: generated_images/s2/exec-2.png"
-    )
-    assert generate_book_image.codex_note("Saved: x.png\n", ARMORED, first) == (
-        "Codex original: not reported"
-    )
-
-
-def test_generate_records_a_saved_image(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(generate_book_image, "read_sidecar", lambda sidecar: Request("A.", []))
-    recorded: list[tuple[Path, Path, str]] = []
-    monkeypatch.setattr(
-        generate_book_image, "record", lambda *arguments: recorded.append(arguments)
-    )
-
-    def made(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
-        Path(command[command.index("--output") + 1]).write_bytes(b"png")
-        return subprocess.CompletedProcess(command, 0, SAVED)
-
-    monkeypatch.setattr(subprocess, "run", made)
-    assert generate_book_image.generate(ARMORED) == 0
-    assert recorded == [(ARMORED, Path("_incoming", "images", "mira-armored-v01.png"), SAVED)]
-
-
 @needs_book_library
-def test_record_fills_in_the_sidecar(library: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    output = library / "_incoming" / "images" / "mira-armored-v01.png"
-    output.write_bytes(b"png")
-    report = "Original: /home/u/.codex/generated_images/s2/exec-2.png\n"
-    generate_book_image.record(ARMORED, Path("_incoming", "images", output.name), report)
-    assert capsys.readouterr().out.startswith("Recorded in ")
+def test_read_sidecar_needs_a_sidecar_that_says_codex_makes_the_image(library: Path) -> None:
+    cost = sidecar.CODEX_FIELDS[sidecar.Field.COST]
     text = (library / ARMORED).read_text(encoding="utf-8")
-    assert "- Status: image generated with Codex; not yet imported\n" in text
-    assert "- Original image filename: mira-armored-v01.png\n" in text
-    assert f"- Image model: {generate_book_image.IMAGE_MODEL}\n" in text
-    assert f"- Cost: {generate_book_image.COST}\n" in text
-    assert text.endswith("## Notes\n- Codex original: generated_images/s2/exec-2.png\n")
-
-
-@needs_book_library
-def test_record_reports_book_librarys_error_and_the_command_to_run(library: Path) -> None:
-    with pytest.raises(generate_book_image.RecordError, match="isn't a file") as error:
-        generate_book_image.record(ARMORED, Path("_incoming", "images", "gone.png"), "")
-    command = str(error.value).split("record it with: ")[1]
-    assert command.startswith(f"book-library sidecar generated {ARMORED} ")
-    assert "--image-model \"not reported (Codex's built-in image tool)\"" in command
-    assert "--note 'Codex original of gone.png: not reported'" in command
-
-
-def test_record_says_what_to_run_without_book_library(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(shutil, "which", lambda name: None)
-    with pytest.raises(generate_book_image.RecordError, match="Record it with: book-library "):
-        generate_book_image.record(ARMORED, Path("x.png"), "")
-
-
-def test_main_says_when_the_image_was_saved_but_not_recorded(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def fail(sidecar: Path) -> int:
-        raise generate_book_image.RecordError("disk full")
-
-    monkeypatch.setattr(generate_book_image, "generate", fail)
-    monkeypatch.setattr(sys, "argv", ["x", str(ARMORED)])
-    assert generate_book_image.main() == 1
-    assert capsys.readouterr().err.startswith("The image was saved, but ")
+    write(library / ARMORED, text.replace(cost, "not supplied"))
+    with pytest.raises(SidecarError, match="doesn't say that Codex makes the image") as error:
+        generate_book_image.read_sidecar(ARMORED)
+    assert f"'- Cost: {cost}'" in str(error.value)

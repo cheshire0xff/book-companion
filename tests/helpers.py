@@ -122,8 +122,12 @@ def write(path: Path, text: str) -> Path:
 
 
 def sidecar(title: str = "Mira", references: str = "- None.",
-            prompt: str = "> A woman with grey eyes.") -> str:
-    """A prompt sidecar that book-library sidecar check passes."""
+            prompt: str = "> A woman with grey eyes.", codex: bool = False) -> str:
+    """A prompt sidecar that book-library sidecar check passes; with `codex`, its image is
+    to be made with Codex."""
+    image = (["not reported (Codex's built-in image tool)",
+              "Codex limits or credits of the user's ChatGPT plan; amount not reported"]
+             if codex else ["not supplied yet", "not supplied"])
     return (f"# Image prompt: {title}\n\n"
             "- Entity: Mira Vale\n"
             "- Depicts: current reading progress\n"
@@ -131,11 +135,8 @@ def sidecar(title: str = "Mira", references: str = "- None.",
             "(status: reading, updated 2026-11-08)\n"
             "- Prepared: 2026-11-08\n"
             "- Prompt model: unknown\n"
-            "- Status: prompt prepared; image not yet generated\n"
-            "- Original image filename: not supplied yet\n"
-            "- Imported: not yet\n"
-            "- Image model: not supplied yet\n"
-            "- Cost: not supplied\n\n"
+            f"- Image model: {image[0]}\n"
+            f"- Cost: {image[1]}\n\n"
             "## Source-backed details\n- Grey eyes — [First Night, chapter 1]\n\n"
             "## Inferences\n- None.\n\n"
             "## Creative choices\n- A plain grey cloak.\n\n"
@@ -175,7 +176,7 @@ def make_library(root: Path) -> Path:
     write(mira / "pics" / "mira-portrait-v01.prompt.md", sidecar())
     write(mira / "pics" / "mira-armored-v01.prompt.md", sidecar(
         "Mira, armored", "1. `books/jane-doe/night-saga/characters/mira-vale/pics/"
-                         "mira-portrait-v01.png`: her face"))
+                         "mira-portrait-v01.png`: her face", codex=True))
     write(series / "locations" / "black-tower" / "description.md", "# The Black Tower\n")
 
     lone = make_volume(root / "books" / "jane-doe" / "standalone" / "lone-star", "Lone Star",

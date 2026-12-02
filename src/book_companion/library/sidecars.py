@@ -1,11 +1,12 @@
-"""book-library sidecar: create, check and keep up to date the prompt sidecars of images.
+"""book-library sidecar: create and check the prompt sidecars of images, and import images.
 
 `new` fills in what the library already knows (the next free version, the entity, the
-reading progress, today's date and the status of an image not yet made) and leaves the
-sections only an agent can write empty. `check` reports what keeps the tools from using a
-sidecar as it is; with --json, it also gives the prompt and the reference pictures, which
-is how book-images' generate_book_image.py reads them. `generated` records an image made
-from a sidecar, and `import` moves an image into pics/ and records that.
+reading progress and today's date) and leaves the sections only an agent can write empty.
+`check` reports what keeps the tools from using a sidecar as it is; with --json --codex,
+it also gives the prompt and the reference pictures, which is how book-images'
+generate_book_image.py reads them. `import` moves an image from _incoming/images/ into the
+sidecar's pics/; `reject` (rejects.py) moves it to _rejected/. None of them changes a
+sidecar that is already there.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ from book_companion.core.progress import parse_progress
 
 _VERSIONED = re.compile(r"-v\d+$")
 _SET = re.compile(r"([1-9]\d*)/([1-9]\d*)")
+# An image named after a sidecar, such as valka-portrait-v05.png or -v05-take2.png.
+_SIDECAR_NAMED = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-v\d+(?:-take\d+)?")
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,7 @@ class NewSidecar:
     depicts: str = ""
     prompt_model: str = "unknown"
     in_set: str | None = None  # "2/5": the second of five images made together
+    codex: bool = False  # the image is to be made with Codex
 
 
 def create(entity: Path, name: str, details: NewSidecar, today: date | None = None) -> Path:
@@ -65,7 +69,8 @@ def create(entity: Path, name: str, details: NewSidecar, today: date | None = No
     text = sidecar.template(
         title=details.title.strip(), entity=_entity_name(entity), depicts=details.depicts.strip(),
         progress=sidecar.progress_line(parse_progress(progress_file)), prepared=today,
-        prompt_model=details.prompt_model.strip() or "unknown", notes=notes)
+        prompt_model=details.prompt_model.strip() or "unknown", codex=details.codex,
+        notes=notes)
 
     pics = entity / PICS
     pics.mkdir(exist_ok=True)
@@ -131,9 +136,10 @@ class Checked:
     root: Path
 
 
-def check(path: Path) -> Checked:
+def check(path: Path, codex: bool = False) -> Checked:
     """A sidecar and its problems; reference pictures are looked for from the library root
-    it's in, or from the current folder."""
+    it's in, or from the current folder. With `codex`, also what keeps Codex from making
+    its image now."""
     path = Path(os.path.abspath(path))
     root = sidecar.library_root(path) or Path.cwd()
     if not path.is_file():
@@ -144,7 +150,25 @@ def check(path: Path) -> Checked:
         read = sidecar.read(path)
     except BookError as error:
         return Checked(path, None, [sidecar.Problem(str(error))], root)
-    return Checked(path, read, sidecar.check(read, root), root)
+    problems = sidecar.check(read, root)
+    if codex:
+        problems += _codex_problems(path, read)
+    return Checked(path, read, problems, root)
+
+
+def _codex_problems(path: Path, read: sidecar.Sidecar) -> list[sidecar.Problem]:
+    """What keeps generate_book_image.py from making the sidecar's image with Codex."""
+    found = []
+    if any(read.fields.get(name) != value for name, value in sidecar.CODEX_FIELDS.items()):
+        fields = " and ".join(f"'- {name}: {value}'"
+                              for name, value in sidecar.CODEX_FIELDS.items())
+        found.append(sidecar.Problem(f"doesn't say that Codex makes the image; if it does, "
+                                     f"write {fields}, as sidecar new --codex does."))
+    if (imported := imported_image(path)) is not None:
+        found.append(sidecar.Problem(f"already has an imported image, {imported.name}; to "
+                                     "make another image from the same prompt, make a new "
+                                     "version of the sidecar."))
+    return found
 
 
 def as_json(checked: Checked) -> dict[str, object]:
@@ -163,7 +187,7 @@ def as_json(checked: Checked) -> dict[str, object]:
     }
 
 
-# -- recording what happens to the image ------------------------------------------
+# -- importing an image -----------------------------------------------------------
 
 def imported_image(path: Path) -> Path | None:
     """The image already imported beside a sidecar: same name, an image's extension."""
@@ -175,23 +199,33 @@ def imported_image(path: Path) -> Path | None:
                  and image.is_file()), None)
 
 
-def _named_after(image: Path, base: str) -> bool:
+def named_after(image: Path, base: str) -> bool:
     """Whether the image has the sidecar's name, or that name with a take number."""
     return re.fullmatch(rf"{re.escape(base)}(-take\d+)?", image.stem) is not None
 
 
-def _ready(path: Path) -> tuple[Path, Path, sidecar.Sidecar]:
-    """A sidecar in an entity's pics/ that passes the check, its library root, and it."""
-    checked = check(path)
-    path = checked.path
+def located(path: Path) -> tuple[Path, Path]:
+    """A sidecar in an entity's pics/ in a library's books/, and that library's root."""
+    path = Path(os.path.abspath(path))
+    if not path.is_file():
+        raise BookError(f"{path} isn't a file.")
+    if not path.name.endswith(PROMPT_SUFFIX):
+        raise BookError(f"{path} isn't a {PROMPT_SUFFIX} file.")
     root = sidecar.library_root(path)
     if root is None or path.parent.name != PICS:
         raise BookError(f"{path} isn't a sidecar in an entity's {PICS}/ in a library's "
                         f"{BOOKS}/.")
+    return path, root
+
+
+def _ready(path: Path) -> tuple[Path, Path]:
+    """A sidecar in an entity's pics/ that passes the check, and its library root."""
+    path, root = located(path)
+    checked = check(path)
     if checked.problems or checked.read is None:
         problems = "; ".join(problem.text for problem in checked.problems)
         raise BookError(f"{path} can't be used yet. Correct it first: {problems}")
-    return path, root, checked.read
+    return path, root
 
 
 def _staged(root: Path, image: Path) -> Path:
@@ -204,99 +238,74 @@ def _staged(root: Path, image: Path) -> Path:
         raise BookError(f"{image} isn't an image.")
     if image.parent != incoming:
         raise BookError(f"{image} isn't in {incoming}; only images waiting there are "
-                        "recorded or imported.")
+                        "imported or rejected, and imported images stay in the library.")
     return image
 
 
-@dataclass(frozen=True)
-class Generated:
-    """An image made from a sidecar's prompt, by a tool the agent runs."""
+def _waiting(root: Path, base: str) -> list[Path]:
+    """The images waiting in _incoming/images/ under a sidecar's name, takes included."""
+    incoming = root / INCOMING / INCOMING_IMAGES
+    if not incoming.is_dir():
+        return []
+    waiting = [image for image in incoming.iterdir()
+               if image.is_file() and image.suffix.lower() in IMAGE_SUFFIXES
+               and named_after(image, base)]
+    # NAME first, then NAME-take2, ..., NAME-take10
+    return sorted(waiting, key=lambda image: (len(image.stem), image.name))
 
-    tool: str
-    image_model: str = ""  # as the tool reports it; "not reported (<tool>)" if empty
-    cost: str = ""
-    note: str = ""  # a line for Notes, such as where the tool keeps its original
 
+def pick_image(root: Path, path: Path, image: Path | None) -> tuple[Path, list[Path]]:
+    """The image in _incoming/images/ meant for a sidecar, and the other takes waiting
+    under the sidecar's name.
 
-def record_generated(path: Path, image: Path, details: Generated) -> Path:
-    """Record in the sidecar that this image, in _incoming/images/, was made from it."""
-    tool = details.tool.strip()
-    if not tool:
-        raise BookError("the tool is empty.")
-    path, root, read = _ready(path)
-    image = _staged(root, image)
+    Without `image`, it is the one image waiting under the sidecar's name. An image with
+    its own name, such as one the user made, must be given; one named after another
+    sidecar is refused.
+    """
     base = path.name.removesuffix(PROMPT_SUFFIX)
-    if not _named_after(image, base):
-        raise BookError(f"{image.name} isn't named after {path.name}; an image you make is "
-                        f"saved as {base}.<ext>, or {base}-take2.<ext> and so on.")
-    if (imported := imported_image(path)) is not None:
-        raise BookError(f"{path.name} already has an imported image, {imported.name}. "
-                        "Make another image from a new version of the sidecar.")
-
-    # Earlier takes stay listed; "not supplied yet" isn't a filename, so it goes.
-    listed = sidecar.listed_images(read.fields[sidecar.Field.ORIGINAL])
-    names = [*dict.fromkeys([*listed, image.name])]
-    fields: dict[str, str] = {
-        sidecar.Field.STATUS: sidecar.GENERATED_STATUS.format(tool=tool),
-        sidecar.Field.ORIGINAL: ", ".join(names),
-        sidecar.Field.IMAGE_MODEL: (details.image_model.strip()
-                                    or sidecar.NOT_REPORTED.format(tool=tool)),
-        sidecar.Field.COST: details.cost.strip() or sidecar.NOT_REPORTED.format(tool=tool),
-    }
-    notes = [details.note.strip()] if details.note.strip() else []
-    text = path.read_bytes().decode("utf-8")
-    sidecar.write(path, sidecar.update(text, fields, notes))
-    return path
-
-
-@dataclass(frozen=True)
-class Import:
-    prompt_changed: bool = False  # the user changed the prompt before making the image
-    image_model: str = ""  # only what the user or tool says
-    cost: str = ""
+    waiting = _waiting(root, base)
+    if image is not None:
+        image = _staged(root, image)
+        if not named_after(image, base) and _SIDECAR_NAMED.fullmatch(image.stem):
+            raise BookError(f"{image.name} is named after another sidecar, not {path.name}.")
+    elif len(waiting) == 1:
+        image = waiting[0]
+    elif waiting:
+        raise BookError(f"several images from {path.name} are waiting: "
+                        f"{', '.join(take.name for take in waiting)}. Give the one you mean.")
+    else:
+        raise BookError(f"no image named after {path.name} is waiting in "
+                        f"{INCOMING}/{INCOMING_IMAGES}/. If it has its own name, give it.")
+    return image, [take for take in waiting if take.name != image.name]
 
 
 @dataclass(frozen=True)
 class Imported:
     image: Path  # the image in pics/
-    other_takes: list[str]  # listed in the sidecar and not imported
+    other_takes: list[Path]  # still waiting in _incoming/images/
 
 
-def import_image(path: Path, image: Path, details: Import,
-                 today: date | None = None) -> Imported:
-    """Copy the image into the sidecar's pics/, check the copy, record the import in the
-    sidecar, and only then remove the image from _incoming/images/."""
-    today = today or date.today()
-    path, root, read = _ready(path)
-    image = _staged(root, image)
+def import_image(path: Path, image: Path | None = None) -> Imported:
+    """Move an image from _incoming/images/ into the sidecar's pics/, named after it.
+
+    Without `image`, it is the one image waiting there under the sidecar's name (see
+    pick_image). The copy is checked before the waiting image is removed, and no file is
+    overwritten.
+    """
+    path, root = _ready(path)
     base = path.name.removesuffix(PROMPT_SUFFIX)
     if (imported := imported_image(path)) is not None:
         raise BookError(f"{path.name} already has an imported image, {imported.name}. "
                         "Import this one with a new version of the sidecar.")
-    listed = sidecar.listed_images(read.fields[sidecar.Field.ORIGINAL])
-    if listed and image.name not in listed and not _named_after(image, base):
-        raise BookError(f"{path.name} lists {', '.join(listed)} as its image, not "
-                        f"{image.name}; check which sidecar the image belongs to.")
+    image, other_takes = pick_image(root, path, image)
 
     destination = path.parent / f"{base}{image.suffix}"
-    with image.open("rb") as source, destination.open("xb") as copy:  # never overwrite
-        shutil.copyfileobj(source, copy)
+    copy = destination.open("xb")  # never overwrites
     try:
+        with copy, image.open("rb") as source:
+            shutil.copyfileobj(source, copy)
         if not filecmp.cmp(image, destination, shallow=False):
             raise BookError(f"{destination} isn't an exact copy of {image}.")
-        status = (sidecar.IMPORTED_CHANGED_STATUS if details.prompt_changed
-                  else sidecar.IMPORTED_STATUS)
-        fields: dict[str, str] = {sidecar.Field.STATUS: status, sidecar.Field.ORIGINAL: image.name,
-                  sidecar.Field.IMPORTED: today.isoformat()}
-        if details.image_model.strip():
-            fields[sidecar.Field.IMAGE_MODEL] = details.image_model.strip()
-        if details.cost.strip():
-            fields[sidecar.Field.COST] = details.cost.strip()
-        others = [name for name in listed if name != image.name]
-        notes = [f"Other takes from this prompt, not imported: {', '.join(others)}"] \
-            if others else []
-        text = path.read_bytes().decode("utf-8")
-        sidecar.write(path, sidecar.update(text, fields, notes))
     except BaseException:
         destination.unlink(missing_ok=True)  # the image is still in _incoming/images/
         raise
@@ -305,4 +314,4 @@ def import_image(path: Path, image: Path, details: Import,
     except OSError as error:
         raise BookError(f"the image is imported as {destination}, but its copy in "
                         f"_incoming/images/ couldn't be removed: {error}") from error
-    return Imported(destination, others)
+    return Imported(destination, other_takes)

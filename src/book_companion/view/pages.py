@@ -45,7 +45,7 @@ HOME = Crumb("Library", "/")
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 FAVORITE_PATH = "/favorite"  # the favorite buttons post here (fields: image, favorite)
 
-# What book-images' reject_image.py adds to the end of a rejected image's sidecar
+# What book-library sidecar reject adds to the end of a rejected image's sidecar
 REJECTION = "\n## Rejection\n"
 REJECTION_LABELS = {  # its fields that the page shows, and what it calls them
     "reason given by the user": "Your reason",

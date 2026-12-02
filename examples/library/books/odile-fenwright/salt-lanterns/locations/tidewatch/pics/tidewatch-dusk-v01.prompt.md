@@ -5,9 +5,6 @@
 - Reading progress at preparation: volume 2, chapter 3 (status: reading, updated 2026-11-10)
 - Prepared: 2026-11-10
 - Prompt model: Claude Opus 5.5
-- Status: prompt prepared; image not yet generated
-- Original image filename: not supplied yet
-- Imported: not yet
 - Image model: not supplied yet
 - Cost: not supplied
 

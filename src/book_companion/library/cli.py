@@ -2,8 +2,9 @@
 
 check walks the library and reports, one line each, what the tools and skills can't
 use as it is, with its path and what to do about it, grouped by series. sidecar new
-creates a prompt sidecar for book-images, sidecar check checks sidecars' form, and
-sidecar generated and sidecar import record what happens to the image.
+creates a prompt sidecar for book-images, sidecar check checks sidecars' form, sidecar
+import moves an image into its sidecar's pics/, and sidecar reject keeps a rejected image
+and its sidecar in _rejected/.
 """
 
 from __future__ import annotations
@@ -20,16 +21,8 @@ from book_companion.core.cli import FORMATTER, utf8_streams
 from book_companion.core.errors import BookError
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
-from book_companion.library.sidecars import (
-    Generated,
-    Import,
-    NewSidecar,
-    as_json,
-    check,
-    create,
-    import_image,
-    record_generated,
-)
+from book_companion.library.rejects import Rejection, reject
+from book_companion.library.sidecars import NewSidecar, as_json, check, create, import_image
 
 SEVERITY_HEADINGS = {
     Severity.ERROR: "errors: a tool or skill can't use this as it is; the exit status is then 1",
@@ -60,10 +53,15 @@ folder, so the paths they print work from there.
 
 NEW_EPILOG = """\
 It fills in the entity (from the title of its description.md), the reading
-progress (from the front matter of the series' or book's reading-progress.md),
-today's date and the status of an image not made yet. It names the file after
-the next version of NAME in pics/ or _incoming/images/, such as
-valka-portrait-v05.prompt.md, never overwrites a file, and prints its path.
+progress (from the front matter of the series' or book's reading-progress.md)
+and today's date. It names the file after the next version of NAME in pics/ or
+_incoming/images/, such as valka-portrait-v05.prompt.md, never overwrites a
+file, and prints its path.
+
+Image model and Cost say "not supplied yet" until the image is made; then the
+agent writes what the user or the tool reports. With --codex, they say what
+Codex reports, which is nothing: book-images' generate_book_image.py makes an
+image only from a sidecar that says so.
 
 It leaves the sections only an agent can write empty, and book-library sidecar
 check reports them until they are filled in.
@@ -84,41 +82,49 @@ attached, each in the library:
 Reference pictures are looked for from the library folder the sidecar is in,
 or else from the current folder.
 
---json prints, for each sidecar, its problems, its prompt word for word, and
-its reference pictures with their full paths. book-images' generate_book_image.py
-reads it.
+--codex also reports what keeps Codex from making the image now: Image model
+and Cost must say that Codex makes it, as sidecar new --codex writes them, and
+no image may be imported beside the sidecar yet.
+
+--json prints, for each sidecar, its problems, its prompt word for word, its
+reference pictures with their full paths, and its imported image. book-images'
+generate_book_image.py reads it, with --codex.
 
 exit status: 0 if every sidecar can be used, 1 if one has a problem.
 """
 
-GENERATED_EPILOG = """\
-Use it when you made the image yourself, with a tool you run; book-images'
-generate_book_image.py does it for Codex. The image must be in
-_incoming/images/, named after the sidecar (NAME.png, or NAME-take2.png and so
-on), and the sidecar must pass book-library sidecar check and have no
-imported image yet.
-
-It sets Status to "image generated with TOOL; not yet imported", adds the
-image to Original image filename (earlier takes stay listed), sets Image model
-and Cost to what you give or "not reported (TOOL)", and adds --note to Notes.
-
-exit status: 0 if it was recorded, 2 if not.
-"""
-
 IMPORT_EPILOG = """\
-It copies the image from _incoming/images/ into the sidecar's pics/, named
-after the sidecar with the image's own extension, and checks that the copy is
-exact. Then it records the import in the sidecar: Status, Original image
-filename (only this image; other takes it listed go to Notes) and Imported
-(today), and Image model and Cost if given. Only then does it remove the image
-from _incoming/images/. It never overwrites a file.
+Without IMAGE, it imports the one image waiting in _incoming/images/ under the
+sidecar's name: NAME.png, or NAME-take2.png and so on. If several takes are
+waiting, give the one the user chose; the others stay there, to be rejected.
+Give IMAGE too for an image with its own name, such as one the user made;
+which sidecar it belongs to is yours to decide.
 
-The sidecar must pass book-library sidecar check and have no imported image
-yet. An image not named after the sidecar is imported only if the sidecar
-lists no other image as its own; which sidecar an image belongs to is yours to
-decide.
+It copies the image into the sidecar's pics/, named after the sidecar with the
+image's own extension, checks that the copy is exact, and only then removes
+the image from _incoming/images/. It never overwrites a file, and doesn't
+change the sidecar. The sidecar must pass book-library sidecar check and have
+no imported image yet.
 
 exit status: 0 if it was imported, 2 if not.
+"""
+
+REJECT_EPILOG = """\
+IMAGE is found as for book-library sidecar import. Imported images are never
+rejected.
+
+It saves the image and a copy of the sidecar in their own folder,
+_rejected/<the entity's path in books/>/<name>-<code>/, as image.<ext> and
+prompt.md. The code comes from the image, so a reused version number can't
+clash. The copy of the sidecar gets a '## Rejection' section with the date,
+--reason, --note and the version of the skills. Both copies are checked before
+the image is removed from _incoming/images/, and no file is overwritten.
+
+The sidecar is moved too, unless it has an imported image, other takes are
+still waiting under its name, or --keep-sidecar is given. _rejected/ has its
+own .gitignore, so its images stay out of Git.
+
+exit status: 0 if it was saved and removed, 2 if not.
 """
 
 
@@ -143,8 +149,8 @@ class Command(StrEnum):
 class SidecarCommand(StrEnum):
     NEW = "new"
     CHECK = "check"
-    GENERATED = "generated"
     IMPORT = "import"
+    REJECT = "reject"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -161,9 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
                                    "(default: the current folder)")
 
     sidecar = sub.add_parser(
-        Command.SIDECAR, help="create, check and update the prompt sidecars of images",
-        description="Create a prompt sidecar for book-images, check sidecars' form, and "
-                    "record when an image is made from one or imported.",
+        Command.SIDECAR, help="create and check the prompt sidecars of images, and import "
+                              "or reject images",
+        description="Create a prompt sidecar for book-images, check sidecars' form, move "
+                    "an image into its sidecar's pics/, or keep a rejected one in _rejected/.",
         epilog=SIDECAR_EPILOG, formatter_class=FORMATTER)
     actions = sidecar.add_subparsers(dest="action", required=True)
     new = actions.add_parser(
@@ -187,6 +194,8 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--set", dest="in_set", metavar="N/M",
                      help="one of several images made together, such as 2/5; adds a line "
                           "about it to Notes")
+    new.add_argument("--codex", action="store_true",
+                     help="the image is to be made with Codex; fills in Image model and Cost")
     checks = actions.add_parser(
         SidecarCommand.CHECK, help="report what keeps the tools from using sidecars",
         description="Report, for each sidecar, what keeps the tools from using it as it is.",
@@ -196,33 +205,31 @@ def build_parser() -> argparse.ArgumentParser:
     checks.add_argument("--json", action="store_true",
                         help="print JSON with each sidecar's problems, prompt and reference "
                              "pictures")
-
-    generated = actions.add_parser(
-        SidecarCommand.GENERATED, help="record an image made from a sidecar's prompt",
-        description="Record in a sidecar that an image was made from its prompt.",
-        epilog=GENERATED_EPILOG, formatter_class=FORMATTER)
-    generated.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
-    generated.add_argument("image", type=Path, help="the new image, in _incoming/images/")
-    generated.add_argument("--tool", required=True,
-                           help="the tool that made it, such as Codex")
-    generated.add_argument("--image-model", default="",
-                           help="the model, only as the tool reports it")
-    generated.add_argument("--cost", default="", help="the cost, only as the tool reports it")
-    generated.add_argument("--note", default="",
-                           help="a line for Notes, such as where the tool keeps its original")
+    checks.add_argument("--codex", action="store_true",
+                        help="also report what keeps Codex from making the image now")
 
     imports = actions.add_parser(
-        SidecarCommand.IMPORT, help="move an image into pics/ and record it in its sidecar",
-        description="Move an image from _incoming/images/ into its sidecar's pics/, and "
-                    "record the import in the sidecar.",
+        SidecarCommand.IMPORT, help="move an image into its sidecar's pics/",
+        description="Move an image from _incoming/images/ into its sidecar's pics/.",
         epilog=IMPORT_EPILOG, formatter_class=FORMATTER)
     imports.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
-    imports.add_argument("image", type=Path, help="the image, in _incoming/images/")
-    imports.add_argument("--prompt-changed", action="store_true",
-                         help="the user changed the prompt before making the image")
-    imports.add_argument("--image-model", default="",
-                         help="the model, only as the user or tool says")
-    imports.add_argument("--cost", default="", help="the cost, only as the user or tool says")
+    imports.add_argument("image", type=Path, nargs="?",
+                         help="the image, in _incoming/images/ (default: the one waiting "
+                              "under the sidecar's name)")
+
+    rejects = actions.add_parser(
+        SidecarCommand.REJECT, help="keep a rejected image and its sidecar in _rejected/",
+        description="Save a rejected image from _incoming/images/ and its sidecar in "
+                    "_rejected/, to learn from later.",
+        epilog=REJECT_EPILOG, formatter_class=FORMATTER)
+    rejects.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
+    rejects.add_argument("image", type=Path, nargs="?",
+                         help="the rejected image, in _incoming/images/ (default: the one "
+                              "waiting under the sidecar's name)")
+    rejects.add_argument("--reason", help="why the user rejected it, only if they said so")
+    rejects.add_argument("--note", help="what the agent noticed, kept apart from the reason")
+    rejects.add_argument("--keep-sidecar", action="store_true",
+                         help="also keep the sidecar in pics/, to use its prompt again")
     return parser
 
 
@@ -258,17 +265,20 @@ def run_sidecar(args: argparse.Namespace) -> int:
         return _check_sidecars(args)
     try:
         if args.action == SidecarCommand.NEW:
-            details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set)
+            details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set,
+                                 args.codex)
             print(_shown(create(args.entity, args.name, details)))
-        elif args.action == SidecarCommand.GENERATED:
-            made = Generated(args.tool, args.image_model, args.cost, args.note)
-            print(f"Recorded in {_shown(record_generated(args.sidecar, args.image, made))}")
+        elif args.action == SidecarCommand.REJECT:
+            rejection = Rejection(args.reason, args.note, args.keep_sidecar)
+            rejected = reject(args.sidecar, args.image, rejection)
+            print(f"Saved: {_shown(rejected.folder)}")
+            print(f"Sidecar: {'also kept in pics/' if rejected.sidecar_kept else 'moved'}")
         else:
-            request = Import(args.prompt_changed, args.image_model, args.cost)
-            imported = import_image(args.sidecar, args.image, request)
+            imported = import_image(args.sidecar, args.image)
             print(f"Imported: {_shown(imported.image)}")
             if imported.other_takes:
-                print(f"Other takes it listed, not imported: {', '.join(imported.other_takes)}")
+                takes = ", ".join(_shown(take) for take in imported.other_takes)
+                print(f"Other takes still waiting: {takes}")
     except (BookError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -276,7 +286,7 @@ def run_sidecar(args: argparse.Namespace) -> int:
 
 
 def _check_sidecars(args: argparse.Namespace) -> int:
-    results = [check(path) for path in args.sidecars]
+    results = [check(path, args.codex) for path in args.sidecars]
     if args.json:
         print(json.dumps([as_json(result) for result in results], indent=2))
     else:

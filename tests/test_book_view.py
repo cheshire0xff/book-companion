@@ -15,8 +15,8 @@ from urllib.parse import quote, urlencode
 
 import pytest
 
-import reject_image
-from book_companion.core import layout
+from book_companion.library import rejects
+from book_companion.library.rejects import Rejection
 from book_companion.view import cli, pages
 from book_companion.view.app import PALETTE_COOKIE, App
 from book_companion.view.cli import main
@@ -24,7 +24,6 @@ from book_companion.view.layout import PALETTE_PATH
 from book_companion.view.server import _origins, make_server
 from book_companion.view.themes import DEFAULT_PALETTE, PALETTES
 from book_companion.view.web import Request, Response
-from reject_image import Rejection
 
 PNG = b"\x89PNG\r\n\x1a\nfake png"
 SERIES = "/books/jane-doe/night-saga/"
@@ -307,15 +306,15 @@ def test_other_methods_are_refused(library: Path) -> None:
 
 
 def reject(library: Path, monkeypatch: pytest.MonkeyPatch, rejection: Rejection) -> str:
-    """Reject an image of Mira with the book-images script; return its folder's URL."""
+    """Reject an image of Mira with book-library sidecar reject; return its folder's URL."""
     monkeypatch.chdir(library)
-    monkeypatch.setattr(reject_image, "skill_version", lambda: "abc1234")
+    monkeypatch.setattr(rejects, "skill_version", lambda: "abc1234")
     image = Path("_incoming", "images", "mira-portrait-v02.png")
     image.parent.mkdir(parents=True)
     image.write_bytes(REJECTED_PNG)
     pics = Path("books", "jane-doe", "night-saga", "characters", "mira-vale", "pics")
-    folder, _ = reject_image.reject(pics / "mira-portrait-v02.prompt.md", image, rejection)
-    return f"/{folder.as_posix()}/"
+    folder = rejects.reject(pics / "mira-portrait-v02.prompt.md", image, rejection).folder
+    return f"/{folder.relative_to(library).as_posix()}/"
 
 
 def respond_with_rejected(root: Path, url: str) -> Response:
@@ -326,10 +325,6 @@ def page_with_rejected(root: Path, url: str) -> str:
     response = respond_with_rejected(root, url)
     assert response.status == 200, url
     return response.body.decode("utf-8")
-
-
-def test_the_script_saves_rejected_images_where_the_viewer_looks() -> None:
-    assert str(reject_image.REJECTED) == layout.REJECTED
 
 
 def test_rejected_images_are_hidden_by_default(
@@ -436,7 +431,7 @@ def test_rejected_images_of_renamed_or_removed_books_are_still_shown(library: Pa
 
 def test_no_rejected_images(library: Path) -> None:
     assert "No rejected images." in page_with_rejected(library, "/")
-    # If reject_image.py is stopped partway, it can leave a temporary folder behind.
+    # If book-library sidecar reject is stopped partway, it can leave a temporary folder behind.
     unfinished = library / "_rejected" / "tmp-12345678"
     unfinished.mkdir(parents=True)
     (unfinished / "image.png").write_bytes(PNG)
