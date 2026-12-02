@@ -2,12 +2,13 @@
 
 [![CI](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml)
 
-A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). Five skills handle the work:
+A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). Six skills handle the work:
 
 | Skill | Use it for |
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
-| `/book-companion:book-images` | Preparing image prompts and importing generated images |
+| `/book-companion:book-images` | Preparing image prompts, optionally generating the images, and importing them |
+| `/book-companion:generate-image` | Making images with Codex or another tool (optional), or through a page where you bring back an image you made; book-images uses it, and it can make other images too |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
@@ -18,8 +19,8 @@ You can also just ask in plain language; the agent picks the skill from its desc
 
 The tools and the library are separate. You install the plugin and the `book-search` command once, then work from your library folder.
 
-1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH.
-2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
+1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images with it. Everything else works without it.
+2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check, and prompt sidecars for images) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
 
    ```shell
    uv tool install git+https://github.com/cheshire0xff/book-companion
@@ -34,7 +35,7 @@ The tools and the library are separate. You install the plugin and the `book-sea
 
 4. **Create your library:** an empty folder with `_incoming/epubs/` and `_incoming/images/` inside. Open that folder in VS Code (or start `claude` in it). The skills treat the current folder as the library. Keeping it in a private git repository is a good way to back it up; never publish it, since it holds your books.
 
-**Other agents.** The skills follow the [Agent Skills](https://agentskills.io) format and refer to their own files by paths relative to the skill folder, so other agents that support skills can use them too. For GitHub Copilot in VS Code, put the five folders from `skills/` in `~/.copilot/skills/` (copies, or junctions to a clone so updates apply), or in your library's `.github/skills/`. Install `book-search` the same way as above. Don't also put them in `~/.claude/skills/` if you use the Claude Code plugin, or Claude Code loads them twice.
+**Other agents.** The skills follow the [Agent Skills](https://agentskills.io) format and refer to their own files by paths relative to the skill folder, so other agents that support skills can use them too. For GitHub Copilot in VS Code, put the six folders from `skills/` in `~/.copilot/skills/` (copies, or junctions to a clone so updates apply), or in your library's `.github/skills/`. Install `book-search` the same way as above. Don't also put them in `~/.claude/skills/` if you use the Claude Code plugin, or Claude Code loads them twice.
 
 ## Import a book
 
@@ -84,19 +85,41 @@ book-search check    books/christopher-ruocchio/sun-eater   # structure report, 
 
 A place is written in words, `"volume 1 chapter 46"`, or short, `"v1 ch46"`. `--to` narrows the search to an earlier story point and `--from` makes it begin later. Anything past your progress is refused unless `--allow-spoilers` is added, which the agent does only when you've explicitly allowed it. `--help` explains places, chapters, parts and sections.
 
-## Generate an image with ChatGPT
+## Generate an image
 
-Image generation is manual; the Go subscription is not connected to the OpenAI API or this local library.
+The agent researches what you've read and saves an image prompt in a sidecar. You then make the image in any image generator, such as ChatGPT Images, and bring it back through a page the agent opens for you. If you have Codex, the agent can also make the image for you. If you prefer another tool the agent can run, tell it which one and how to use it. There is no required number of images per character or location. Create images when they are useful or requested.
 
-1. Ask for an image prompt, for example: **`/book-companion:book-images Prepare a full-body portrait prompt for Valka, based only on what I've read.`**
-2. The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It tells you to download the image into `_incoming/images/`; you do not need to rename it.
-3. Copy the prompt into ChatGPT Images and generate the image.
-4. Download the image into `_incoming/images/` and keep ChatGPT's original filename.
-5. Ask the agent to import it: **`/book-companion:book-images Import the new image.`**
+Add the word `modern` to a request for fan art of a character in present-day clothes. It works for any character, is still spoiler-safe, and is marked as not canon. Like `skimpy` below, it applies only to that request, and you can use both together if the `skimpy` rules allow it.
 
-The agent matches the filename to the prepared prompt sidecar, moves or renames the image to the prepared versioned filename in the entity's `pics/` folder, and records the original filename in the prompt sidecar metadata, along with the image model and cost if you mention them (now or later). If there is one staged image with a descriptive filename that uniquely matches one pending prompt, the agent can associate it without asking for confirmation. If the filename or prompt association is ambiguous, the agent will ask. ChatGPT cannot send the image directly into this local folder, so the download-and-save step is required.
+Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that request, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
 
-There is no required number of images per character or location. Create images when they are useful or requested.
+### Make it yourself
+
+Ask for the image, for example: **`/book-companion:book-images Make a full-body portrait of Valka, based only on what I've read. I'll make it myself.`**
+
+The agent researches the relevant passages and writes a prompt sidecar in the character's or location's `pics/` directory. `book-library sidecar new` creates it with the version, reading progress and dates filled in, and `book-library sidecar check` checks its form once the agent has written the rest. If you want to attach existing pictures, the sidecar lists them under **Reference pictures**, in order. From the same research it writes `description.md` if there isn't one yet, or adds details the existing one lacks. It also checks earlier prompts, to keep the character or place consistent while varying the pose, framing, lighting and colors.
+
+Then it opens a page in your browser. It shows the prompt and any reference pictures, each with a button that copies it, ready to paste into ChatGPT Images or any other image generator. Make the image there, then bring it back to the page: drop the downloaded file on it, paste the image, choose the file, or save it into `_incoming/images/`, where the page notices it. A downloaded file is best, because a pasted image is the browser's copy, without the file's own details. You can also fill in the image model, the cost, and the prompt you used if you changed it. Click **Use this image**, and the page saves it unchanged in `_incoming/images/`, named after the sidecar. The page runs only on your computer, and sends nothing anywhere. It waits up to two hours, and **Cancel without an image** ends it.
+
+The agent looks at the image and imports it: `book-library sidecar import` copies it to the sidecar's versioned name in the entity's `pics/` folder, checks the copy, and only then removes it from `_incoming/images/`. The agent records what you filled in, and the original filename if the image came from a file. If an image in `_incoming/images/` isn't named after a sidecar, such as one you saved there earlier, ask the agent to import it: **`/book-companion:book-images Import the new image.`** It matches the filename to a waiting sidecar, and asks if the match isn't clear.
+
+### With Codex (optional)
+
+Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
+
+The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. The script sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar. The sidecar says from the start that Codex makes the image, so nothing needs recording afterwards, and `book-library sidecar import` finds the image by its name.
+
+Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
+
+To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never asks you to make several yourself. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. If you haven't chosen a character's face yet, the faces vary too, within what the book says. Once you have, every prompt describes that face. No image in the set is used as a reference for another. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those and saves the others as rejected images.
+
+For a single image, if you don't have Codex or it isn't signed in with ChatGPT, the agent opens the page for you instead.
+
+### Rejected images
+
+Tell the agent which image you don't want, and why if you like, for example: **`/book-companion:book-images Reject the new Valka image, the hand looks wrong.`** It moves the image and its sidecar to `_rejected/` and records the date, your reason, anything it noticed itself and the skill version. The sidecar also stays in `pics/` if another image uses it or you want to use the prompt again. This works for any image in `_incoming/images/` that has a sidecar, but not for imported ones.
+
+You can then ask the agent to look through them for problems that keep coming up, and suggest better prompts or skill rules. Otherwise, it doesn't use them. Each image gets its own folder, so nothing is overwritten. `_rejected/` isn't in Git, so back it up another way if you want to keep it safe.
 
 ## Book memory
 
@@ -125,6 +148,10 @@ Run `book-view` in your library folder (or `book-view path/to/library`). It star
 - **Series:** the books with their notes (metadata, your review, reference, chapter notes), and a card for each character, location, faction or object.
 - **Entity:** its images, each with its prompt in a collapsible box, next to the rendered `description.md`, plus any prompts still waiting for an image.
 
+To choose an entity's main image, click **☆ Make favorite** under the image on the entity's page. Click **★ Favorite** to remove it as the favorite. The favorite is used as the thumbnail and comes first on the entity's page. Its filename is saved in `favorite.txt`, next to `description.md`, the only file `book-view` ever changes. You can also edit it yourself or ask the agent to change it. Without one, the newest image is used, going by the files' modified dates (Git can change these, for example when you switch branches). The other images follow, newest first.
+
+To see rejected images too, run `book-view --rejected`. This adds a "Rejected images" section below the books on the main page, organized like the library: each series or standalone book has a card, its page lists the entities with rejected images by category, and each entity has its own page. That page shows every image with its date, your reason, the agent's notes, the skill version and the prompt. An entity's normal page also links to its rejected images. Rejected images never mix with the kept ones, and without `--rejected` they aren't shown at all.
+
 Pages are rendered from the files on every request, so reload after adding an image or editing a note. Memory notes and reviews of books past your recorded progress stay behind a "⚠ Spoilers … Show anyway" box until you open it. The viewer never shows a book's text (`book.txt`, `book-html/`, `source.epub`) or anything outside the library. Use `--port N` if 8765 is taken, and `--no-browser` to only print the address.
 
 The "Palette" menu at the top right switches the color palette: Forest & Moss (the default), Midnight & Gold, Parchment & Oxblood, Graphite & Indigo, Velvet Plum or Leather. Your browser remembers the choice in a cookie; light or dark follows your system setting. Palettes are defined in `src/book_companion/view/themes.py`; adding one there adds it to the picker, and the tests check that its text stays readable.
@@ -141,7 +168,7 @@ Run `book-library check` in your library folder (or `book-library check path/to/
 ```
 
 - **Errors** are things the tools or skills can't use as they are: missing files, a `book-html/` that `book-search` can't read, or reading progress that is invalid or names a chapter the book doesn't have. With an error, the command exits with status 1.
-- **Warnings** work but go against the library's layout: a book memory of a book not marked finished (a spoiler risk), an image without its prompt sidecar, or a folder name that isn't a slug.
+- **Warnings** work but go against the library's layout: a book memory of a book not marked finished (a spoiler risk), an image without its prompt sidecar, a sidecar missing part of the template or listing a reference picture that isn't in the library, or a folder name that isn't a slug.
 - **Waiting** lines are next steps, not problems: EPUBs and images in `_incoming/`, and prompts whose images aren't imported yet.
 
 `book-library check --help` lists every rule, by severity, and what isn't checked. The check only reads; it never moves, fixes or deletes anything. Like `book-search check`, it shows no titles or text. The skills run it after importing a book or an image.
@@ -158,16 +185,17 @@ book-companion/
 ├── skills/
 │   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
 │   ├── book-import/
-│   ├── book-images/
+│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt and reference pictures to generate-image
+│   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex), manual_image.py and .html (the page for an image you make) and contact_sheet.py (the numbered overview)
 │   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
 │   └── book-review/
 ├── examples/library/           # a small example library of invented books
 ├── pyproject.toml, uv.lock     # uv project; provides the `book-search`, `book-convert`, `book-library` and `book-view` commands
 ├── src/book_companion/
-│   ├── core/                   # library layout, book structure, reading progress, spoiler boundary
+│   ├── core/                   # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
 │   ├── search/                 # the book-search command
 │   ├── convert/                # the book-convert command
-│   ├── library/                # the book-library command (the library check)
+│   ├── library/                # the book-library command (the library check; sidecar new, check, import and reject)
 │   └── view/                   # the book-view command (local notes and image viewer)
 └── tests/
 ```
@@ -178,7 +206,8 @@ Your library (your own folder, not part of this repository):
 <library>/
 ├── _incoming/
 │   ├── epubs/                  # EPUBs waiting to be imported
-│   └── images/                 # ChatGPT image downloads waiting to be imported
+│   └── images/                 # generated images waiting to be imported
+├── _rejected/                  # rejected images and their prompts; not in Git
 └── books/                      # organized library; created as needed
 ```
 

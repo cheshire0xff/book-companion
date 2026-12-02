@@ -19,6 +19,7 @@ book-library = "book_companion.library.cli:main"
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",
+    "pillow>=11.0",
     "pytest>=8",
     "ruff>=0.8",
 ]
@@ -28,12 +29,13 @@ requires = ["uv_build>=0.11.6,<0.12"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
+pythonpath = ["skills/book-images", "skills/generate-image"]
 testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
-mypy_path = "tests"
+files = ["src", "tests", "skills/book-images", "skills/generate-image"]
+mypy_path = ["tests", "skills/book-images", "skills/generate-image"]
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -43,7 +45,7 @@ warn_required_dynamic_aliases = true
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "skills/book-images", "skills/generate-image"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

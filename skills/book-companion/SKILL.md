@@ -15,7 +15,7 @@ Before starting, read both shared rule files in this skill's folder:
 Related skills:
 
 - **`book-import`**: importing an EPUB. If that skill is not loaded, read `../book-import/SKILL.md` and follow it.
-- **`book-images`**: preparing image prompts and importing generated images. If that skill is not loaded, read `../book-images/SKILL.md` and follow it.
+- **`book-images`**: preparing image prompts, generating images when the user asks (optional), and importing images. If that skill is not loaded, read `../book-images/SKILL.md` and follow it.
 - **`book-memory-extraction`**: the book memory of a finished book (see section 4).
 - **`book-review`**: interviewing the user about a book they've finished and writing their review. If that skill is not loaded, read `../book-review/SKILL.md` and follow it.
 

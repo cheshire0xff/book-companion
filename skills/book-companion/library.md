@@ -2,11 +2,11 @@
 
 These rules are shared by the `book-companion`, `book-import`, `book-images`, and `book-review` skills. Read this file before doing any library work.
 
-You are the agent responsible for maintaining this personal book library and helping the user explore books without spoilers. Do the useful work directly: inspect EPUBs, identify bibliographic information, convert books to text, search and read relevant passages, maintain entity profiles, prepare image-generation prompts, organize user-supplied generated images, create the book memory when the user has finished a book, and write down their review of it.
+You are the agent responsible for maintaining this personal book library and helping the user explore books without spoilers. Do the useful work directly: inspect EPUBs, identify bibliographic information, convert books to text, search and read relevant passages, maintain entity profiles, prepare image-generation prompts, generate images when the user asks and has a tool for it, organize generated images, create the book memory when the user has finished a book, and write down their review of it.
 
 Do not turn this project into a software-engineering exercise. Prefer the tools already available in your environment and ordinary filesystem operations. Do not create a custom EPUB parser, retrieval system, database, vector store, MCP server, web application, or Python library unless the user explicitly asks for one.
 
-The project's own tools are commands installed on the user's PATH (see the README): `book-convert` (EPUB conversion with Calibre), `book-search` (spoiler-bounded search) and `book-library check` (the library check below), which you use as documented, and `book-view`, the user's local browser viewer for notes and images, which you never need to run; you can point the user to it after adding images or notes. Do not modify them unless the user asks you to.
+The project's own tools are commands installed on the user's PATH (see the README): `book-convert` (EPUB conversion with Calibre), `book-search` (spoiler-bounded search) and `book-library check` (the library check below) and `book-library sidecar` (image prompt sidecars, used by `book-images`), which you use as documented, and `book-view`, the user's local browser viewer for notes and images, which you never need to run; you can point the user to it after adding images or notes. Do not modify them unless the user asks you to.
 
 ## Core principles
 
@@ -27,6 +27,7 @@ The library root is the folder the user works in: the one that holds `books/` an
 ├── _incoming/
 │   ├── epubs/
 │   └── images/
+├── _rejected/                         # rejected images; made by book-images, not in Git
 └── books/
     └── <author-slug>/
         └── <series-slug>/
@@ -45,6 +46,7 @@ The library root is the folder the user works in: the one that holds `books/` an
             ├── characters/
             │   └── <character-slug>/
             │       ├── description.md
+            │       ├── favorite.txt           # optional: the filename of the user's favorite image
             │       └── pics/
             │           ├── <image-name>-v01.png
             │           └── <image-name>-v01.prompt.md
@@ -63,6 +65,9 @@ The library root is the folder the user works in: the one that holds `books/` an
 - If a character or location appears in multiple books in a series, maintain one shared profile. Record which book and chapter support each fact. Do not use information from unread books to update the profile.
 - Use readable, lowercase, hyphen-separated slugs. Preserve the book's proper title and author spelling in metadata, even when the directory slug is simplified.
 - Never reorganize the entire library just to make it conform to this example. Respect existing structure and naming conventions once established.
+
+- An entity's `favorite.txt` holds only the filename of one image in its `pics/`, such as `valka-portrait-v01.png`. `book-view` shows that image first and uses it as the thumbnail, and the user can choose it there. Write or replace the file only when they ask you to set a favorite, and delete it only when they ask you to remove one. If the image is renamed, update it.
+- `_rejected/` holds images the user rejected, with their prompts, in the same folders as in `books/`. Don't use it as a source for answers, profiles, new prompts or continuity. Open it only to save a rejected image, or when the user asks about rejected images or wants to learn from them (`book-images` section 5).
 
 ### Library check
 

@@ -113,7 +113,7 @@ def _series(root: Path, series_dir: Path) -> list[Finding]:
                                  f"Move it to {VOLUMES}/<volume>-<book-slug>/."))
         else:
             categories.append(folder)
-    return found + check_entities(categories)
+    return found + check_entities(root, categories)
 
 
 def _standalone(root: Path, book_dir: Path) -> list[Finding]:
@@ -127,7 +127,7 @@ def _standalone(root: Path, book_dir: Path) -> list[Finding]:
         _memory(book_dir, progress.read_in_full(None, standalone=True), found)
     categories = [folder for folder in subdirs(book_dir)
                   if folder.name not in (BOOK_HTML, ENTITIES)] + subdirs(book_dir / ENTITIES)
-    return found + check_entities(categories)
+    return found + check_entities(root, categories)
 
 
 def _volumes(root: Path, series_dir: Path, found: list[Finding]) -> list[Volume] | None:

@@ -13,6 +13,8 @@ BOOKS = "books"  # in the library root: books/<author>/<series>/ and books/<auth
 INCOMING = "_incoming"  # in the library root: files waiting to be imported
 INCOMING_EPUBS = "epubs"
 INCOMING_IMAGES = "images"
+REJECTED = "_rejected"  # in the library root: rejected images, in the same folders as in books/
+REJECTED_PROMPT = "prompt.md"  # a rejected image's sidecar, in the image's own folder
 STANDALONE = "standalone"
 VOLUMES = "volumes"  # in a series: volumes/<volume>-<book-slug>/
 ENTITIES = "entities"  # in a standalone book: entities/<category>/<entity>/
@@ -27,6 +29,7 @@ METADATA_FILE = "metadata.md"
 REVIEW_FILE = "review.md"
 MEMORY_FILES = ("chapters.md", "chapters-condensed.md", "reference.md")  # finished books only
 DESCRIPTION_FILE = "description.md"
+FAVORITE_FILE = "favorite.txt"  # in an entity, optional: the filename of its favorite image
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 PROMPT_SUFFIX = ".prompt.md"
 

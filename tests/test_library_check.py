@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from book_companion.core.errors import BookError
+from book_companion.core.sidecar import Field, Heading
 from book_companion.library.check import check_library
 from book_companion.library.cli import main
 from book_companion.library.findings import RULES, Code, Severity, relative
@@ -21,6 +22,7 @@ from helpers import (
     make_library,
     make_volume,
     progress,
+    sidecar,
     toc_labels,
     write,
 )
@@ -234,8 +236,11 @@ def test_folder_names_should_be_slugs(library: Path) -> None:
         (Code.SLUG, f"{SERIES}/characters/Mira Valë"),
         (Code.SLUG, f"{SERIES}/volumes/02-Second_Night"),
         (Code.PENDING_PROMPT, f"{SERIES}/characters/Mira Valë/pics/mira-armored-v01.prompt.md"),
+        # its reference picture's path still names the old folder
+        (Code.MISSING_REFERENCE,
+         f"{SERIES}/characters/Mira Valë/pics/mira-armored-v01.prompt.md"),
     }
-    fixes = [f.fix for f in check_library(library).findings if f.code is Code.SLUG]
+    fixes =[f.fix for f in check_library(library).findings if f.code is Code.SLUG]
     assert fixes == ["Rename it 02-second-night, if the user agrees.",
                      "Rename it mira-vale, if the user agrees."]
 
@@ -247,7 +252,7 @@ def test_entity_files(library: Path) -> None:
     (library / MIRA / "pics" / "mira-portrait-v01.prompt.md").unlink()
     write(library / MIRA / "pics" / "notes.txt", "stray")
     write(library / LONE / "entities" / "characters" / "rook" / "pics" / "rook-v01.prompt.md",
-          "# Image prompt: Rook\n")
+          sidecar("Rook"))
     assert problems(library) == {
         (Code.NO_DESCRIPTION, f"{SERIES}/locations/black-tower"),
         (Code.IMAGE_WITHOUT_PROMPT, f"{MIRA}/pics/mira-portrait-v01.png"),
@@ -255,6 +260,36 @@ def test_entity_files(library: Path) -> None:
         (Code.NO_DESCRIPTION, f"{LONE}/entities/characters/rook"),
         (Code.PENDING_PROMPT, f"{LONE}/entities/characters/rook/pics/rook-v01.prompt.md"),
     }
+
+
+def test_sidecar_problems_are_warnings_one_per_problem(library: Path) -> None:
+    pics = library / MIRA / "pics"
+    write(pics / "mira-portrait-v01.prompt.md", "# Image prompt: Mira\n\n## Prompt\n> A face.\n")
+    findings = [f for f in check_library(library).findings if f.code is Code.BAD_SIDECAR]
+    assert {relative(library, f.path) for f in findings} == {f"{MIRA}/pics/mira-portrait-v01"
+                                                            ".prompt.md"}
+    assert len(findings) == len(Field) + len(Heading) - 1  # every field and section but one
+    assert all(f.severity is Severity.WARNING for f in findings)
+    assert "has no 'Prompt model' field." in {f.problem for f in findings}
+    assert "book-library sidecar check" in findings[0].fix
+
+
+def test_a_missing_reference_picture_is_a_warning(library: Path) -> None:
+    (library / MIRA / "pics" / "mira-portrait-v01.png").rename(
+        library / MIRA / "pics" / "mira-face-v01.png")
+    (library / MIRA / "pics" / "mira-portrait-v01.prompt.md").rename(
+        library / MIRA / "pics" / "mira-face-v01.prompt.md")
+    assert problems(library) == {(Code.MISSING_REFERENCE, f"{MIRA}/pics/mira-armored-v01"
+                                                          ".prompt.md")}
+    text = problem_text(library, Code.MISSING_REFERENCE)
+    assert "reference picture 1 isn't in the library: books/" in text
+    assert "correct its path" in text
+
+
+def test_sidecars_outside_pics_are_not_checked(library: Path) -> None:
+    write(library / "_rejected" / "jane-doe" / "night-saga" / "x" / "prompt.md", "broken\n")
+    write(library / MIRA / "notes.prompt.md", "broken\n")
+    assert problems(library) == set()
 
 
 # -- _incoming/ ---------------------------------------------------------------
