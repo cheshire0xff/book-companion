@@ -18,8 +18,8 @@ from enum import StrEnum
 from pathlib import Path
 
 from book_companion.core.cli import FORMATTER, utf8_streams
-from book_companion.core.sidecar import Keyword
 from book_companion.core.errors import BookError
+from book_companion.core.sidecar import Keyword
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
 from book_companion.library.rejects import Rejection, reject
