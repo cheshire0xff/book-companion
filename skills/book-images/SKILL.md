@@ -79,7 +79,7 @@ This is off by default. Use it only when the user's request uses `modern` to ask
 
 - **Still the same character.** Keep their canon looks at the story point the image is based on, such as their face, hair, build, apparent age, tattoos, scars and any non-human features. Choose clothes that suit their personality, age and interests, with nods to the book where they fit. Modern clothes don't turn on `skimpy`: without that keyword, choose everyday clothes that aren't revealing.
 - **Still spoiler-safe.** The reading checkpoint and story point still apply, including to clothes, props, places, companions and nods to the book.
-- **Not canon.** Include `modern` in the filename. Under **Depicts**, write `modern fan art, not canon; appearance from <story point>`. List the clothes, place and other modern details under **Creative choices**, never in a profile. Don't use these images as references for the book's clothes, places or technology.
+- **Not canon.** Include `modern` in the filename and in **Keywords**. Under **Depicts**, write `modern fan art, not canon; appearance from <story point>`. List the clothes, place and other modern details under **Creative choices**, never in a profile. Don't use these images as references for the book's clothes, places or technology.
 - **No real people or brands.** Don't base the character on a real person, such as an actor who played them, and don't add real brands or logos.
 
 ### The `skimpy` keyword
@@ -97,7 +97,7 @@ This is off by default. Use it only when the user puts the word `skimpy` in thei
   A single marker that a teenager could also have isn't enough on its own: being married, having a job or title, being called a woman, or counting as an adult in her culture. Don't use it if the book describes her as a girl, a teenager, a student or apprentice, young-looking or childlike, whatever her stated age, or if the evidence still leaves a real chance that she's under 18. Don't make her older to get around this, and don't judge her age from a picture. If it can't be used, say so without spoilers and offer the usual version. Otherwise, record the evidence under **Source-backed details**, say in the prompt that she is an adult woman, and give her a mature face and adult proportions.
 - **Revealing, not explicit.** No nudity, see-through clothing, sexual acts or sexual poses, and no close-ups of her body. Give her a natural, confident pose, and make her face and character the focus. Don't use it for scenes of captivity, abuse, injury or grief.
 - **No real people.** Don't base her on a real person, and don't use a photo of one as a reference picture.
-- **Her world, her features.** Before designing the outfit, search the book, up to the checkpoint, for her other clothes and what people around her wear. Start from those, and make them more revealing instead of inventing an unrelated costume. Say which parts come from the book and which are invented. With `modern`, start from present-day clothes that suit her instead; every other rule here still applies. Use materials and designs that suit the book's setting; leather, fur and armor don't suit every world. Keep her canon physical features. The outfit may differ from the book's. List it, the keyword, and any difference from the book under **Creative choices**, never in her profile.
+- **Her world, her features.** Before designing the outfit, search the book, up to the checkpoint, for her other clothes and what people around her wear. Start from those, and make them more revealing instead of inventing an unrelated costume. Say which parts come from the book and which are invented. With `modern`, start from present-day clothes that suit her instead; every other rule here still applies. Use materials and designs that suit the book's setting; leather, fur and armor don't suit every world. Keep her canon physical features. The outfit may differ from the book's. List it, the keyword, and any difference from the book under **Creative choices**, never in her profile, and put `skimpy` in **Keywords**.
 - **Refusals.** If an image generator refuses the prompt, tell the user. Don't reword it to get around the generator's rules.
 
 ## 2. Prompt sidecar
@@ -108,7 +108,7 @@ Save the prompt in a Markdown sidecar next to the expected final image, whoever 
 book-library sidecar new <entity folder> <name> --title "<short description>" --depicts "<story point>"
 ```
 
-`<name>` is a descriptive name without a version, such as `valka-full-body`; the command adds the next version, fills in the header and prints the path. Add `--prompt-model "<model>"` only if you know it for certain (see below), and `--codex` if you'll make the image with Codex (section 3), not for the manual page. Fill in the sections, then run `book-library sidecar check <sidecar>` and correct what it reports. `--help` explains both. If `book-library` doesn't know `sidecar`, ask the user to update it (step 2 of "Install" in the README).
+`<name>` is a descriptive name without a version, such as `valka-full-body`; the command adds the next version, fills in the header and prints the path. Add `--prompt-model "<model>"` only if you know it for certain (see below), `--keyword <keyword>` once for each keyword the image is made with (`modern`, `skimpy`), and `--codex` if you'll make the image with Codex (section 3), not for the manual page. Fill in the sections, then run `book-library sidecar check <sidecar>` and correct what it reports. `--help` explains both. If `book-library` doesn't know `sidecar`, ask the user to update it (step 2 of "Install" in the README).
 
 The image and sidecar share the same versioned base name:
 
@@ -125,6 +125,7 @@ A sidecar looks like this:
 
 - Entity:
 - Depicts: <the story point shown, e.g. volume 1 chapter 46; "current reading progress" if not earlier>
+- Keywords: <none, or the keywords the image is made with, separated by commas, e.g. modern, skimpy>
 - Reading progress at preparation: <copied from reading-progress.md, e.g. volume 1, chapter 72 (status: reading, updated 2026-11-07)>
 - Prepared: <YYYY-MM-DD>
 - Prompt model: <the model that prepared the prompt, or unknown>
@@ -153,6 +154,8 @@ A sidecar looks like this:
 List under **Source-backed details** only the details the prompt uses. Other findings belong in the entity's profile (see "Entity profile" in section 1), and a notable omission in **Notes**.
 
 **Reference pictures** lists the pictures sent with the prompt (step 11 of section 1), in the order they are attached, as ``1. `<path from the library root>`: what it's for; the story point it shows``, or `- None.`, with the reason if it helps. Exactly these pictures are sent. They must be in the library, so if the user wants to attach a picture from elsewhere, ask where to save it first (such as the entity's `pics/refs/`).
+
+**Keywords** lists the keywords the image is made with (`modern`, `skimpy`; see section 1), or says `none`. Write it even when the title, filename or **Creative choices** already say so: tools read this field, not the notes, to tell these images apart, for example to leave them out of something shared. If the user later says an image was made with a keyword it doesn't list, or without one it lists, correct it.
 
 **Reading progress at preparation** is the boundary the sidecar and prompt were researched within. It stays as recorded even if the user reads further before the image is made or imported.
 

@@ -5,6 +5,8 @@ Markdown: a "# Image prompt: ..." title, header fields as "- Name: value" lines,
 sections. The tools read only its form, never judge what it says:
 
 - every header field and section of the template is there, and none is empty;
+- Keywords is "none", or the book-images keywords the image was made with, such as
+  "modern, skimpy", so the tools can tell those images apart without reading the notes;
 - the prompt is quoted with ">" on every line, so it can't be mixed up with notes;
 - the reference pictures, sent with the prompt, are a numbered list of paths from the
   library root, in the order they are attached, or "None".
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -33,11 +36,22 @@ class Field(StrEnum):
 
     ENTITY = "Entity"
     DEPICTS = "Depicts"
+    KEYWORDS = "Keywords"
     PROGRESS = "Reading progress at preparation"
     PREPARED = "Prepared"
     PROMPT_MODEL = "Prompt model"
     IMAGE_MODEL = "Image model"
     COST = "Cost"
+
+
+class Keyword(StrEnum):
+    """The book-images keywords a request can use, which change what its images show."""
+
+    MODERN = "modern"  # fan art in present-day clothes, not canon
+    SKIMPY = "skimpy"  # a revealing outfit
+
+
+NO_KEYWORDS = "none"  # what Keywords says for an image made without any
 
 
 class Heading(StrEnum):
@@ -98,6 +112,7 @@ class Sidecar:
     prompt: str | None  # None if it can't be read
     references: list[Reference]
     problems: list[Problem]  # of its form; check() also looks for the pictures
+    keywords: frozenset[Keyword] | None = None  # None if Keywords can't be read
 
 
 def parse(text: str) -> Sidecar:
@@ -120,6 +135,7 @@ def parse(text: str) -> Sidecar:
             current.append((number, line))
 
     fields = _fields(header, problems)
+    keywords = _keywords(fields.get(Field.KEYWORDS), problems)
     for heading in Heading:
         if heading not in sections:
             problems.append(Problem(f"has no '## {heading}' section."))
@@ -129,7 +145,7 @@ def parse(text: str) -> Sidecar:
             problems.append(Problem(f"leaves '## {heading}' empty; {fill}."))
     prompt = _prompt(sections.get(Heading.PROMPT, []), problems)
     references = _references(sections.get(Heading.REFERENCES, []), problems)
-    return Sidecar(fields, sections, prompt, references, problems)
+    return Sidecar(fields, sections, prompt, references, problems, keywords)
 
 
 def _fields(header: list[Line], problems: list[Problem]) -> dict[str, str]:
@@ -144,8 +160,27 @@ def _fields(header: list[Line], problems: list[Problem]) -> dict[str, str]:
         if name not in fields:
             problems.append(Problem(f"has no '{name}' field."))
         elif not fields[name]:
-            problems.append(Problem(f"leaves '{name}' empty; write unknown if it isn't known."))
+            fill = (f"write {NO_KEYWORDS} if the image has none" if name is Field.KEYWORDS
+                    else "write unknown if it isn't known")
+            problems.append(Problem(f"leaves '{name}' empty; {fill}."))
     return fields
+
+
+def _keywords(value: str | None, problems: list[Problem]) -> frozenset[Keyword] | None:
+    """The keywords in Keywords: "none", or keywords separated by commas."""
+    if not value:  # missing or empty, which _fields reports
+        return None
+    words = [word.strip() for word in value.split(",")]
+    if words == [NO_KEYWORDS]:
+        return frozenset()
+    known = frozenset(Keyword)
+    if all(word in known for word in words) and len(set(words)) == len(words):
+        return frozenset(Keyword(word) for word in words)
+    problems.append(Problem(
+        f"has '- {Field.KEYWORDS}: {value}', which the tools can't read; write "
+        f"{NO_KEYWORDS}, or the keywords the image was made with, separated by commas "
+        f"({', '.join(Keyword)})."))
+    return None
 
 
 def _prompt(section: list[Line], problems: list[Problem]) -> str | None:
@@ -255,11 +290,19 @@ def progress_line(progress: Progress) -> str:
     return f"{where} (status: {progress.status}{updated})"
 
 
+def keywords_line(keywords: Iterable[Keyword]) -> str:
+    """What Keywords says for these keywords, such as "modern, skimpy", or "none"."""
+    chosen = set(keywords)
+    return ", ".join(word for word in Keyword if word in chosen) or NO_KEYWORDS
+
+
 def template(*, title: str, entity: str, depicts: str, progress: str, prepared: date,
-             prompt_model: str, codex: bool, notes: list[str]) -> str:
+             prompt_model: str, codex: bool, notes: list[str],
+             keywords: Iterable[Keyword] = ()) -> str:
     """A new sidecar: the fields the tools know filled in, the agent's sections empty.
     With `codex`, its image is to be made with Codex."""
-    values = {Field.ENTITY: entity, Field.DEPICTS: depicts, Field.PROGRESS: progress,
+    values = {Field.ENTITY: entity, Field.DEPICTS: depicts,
+              Field.KEYWORDS: keywords_line(keywords), Field.PROGRESS: progress,
               Field.PREPARED: prepared.isoformat(), Field.PROMPT_MODEL: prompt_model,
               **(CODEX_FIELDS if codex else NEW_FIELDS)}
     lines = [f"# Image prompt: {title}", ""]

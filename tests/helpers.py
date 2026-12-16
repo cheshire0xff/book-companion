@@ -122,7 +122,8 @@ def write(path: Path, text: str) -> Path:
 
 
 def sidecar(title: str = "Mira", references: str = "- None.",
-            prompt: str = "> A woman with grey eyes.", codex: bool = False) -> str:
+            prompt: str = "> A woman with grey eyes.", codex: bool = False,
+            keywords: str = "none") -> str:
     """A prompt sidecar that book-library sidecar check passes; with `codex`, its image is
     to be made with Codex."""
     image = (["not reported (Codex's built-in image tool)",
@@ -131,6 +132,7 @@ def sidecar(title: str = "Mira", references: str = "- None.",
     return (f"# Image prompt: {title}\n\n"
             "- Entity: Mira Vale\n"
             "- Depicts: current reading progress\n"
+            f"- Keywords: {keywords}\n"
             "- Reading progress at preparation: volume 2, part 1, chapter 2 "
             "(status: reading, updated 2026-11-08)\n"
             "- Prepared: 2026-11-08\n"
