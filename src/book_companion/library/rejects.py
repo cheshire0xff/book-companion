@@ -24,8 +24,8 @@ from book_companion.core.errors import BookError
 from book_companion.core.layout import BOOKS, PROMPT_SUFFIX, REJECTED, REJECTED_PROMPT
 from book_companion.library.sidecars import imported_image, located, named_after, pick_image
 
-# The book_companion checkout this package runs from, if it runs from one (an editable
-# install). Its skills/ holds the skills whose version a rejection records.
+# The cheshire-skills checkout this package runs from, if it runs from one (an editable
+# install). Its plugins/ holds the skills whose version a rejection records.
 CHECKOUT = Path(__file__).resolve().parents[3]
 
 
@@ -81,7 +81,7 @@ def _folder(root: Path, path: Path, image: Path, content: bytes) -> Path:
 
 def skill_version() -> str:
     """The Git commit of the skills, and whether they have uncommitted changes; unknown
-    unless this package runs from a book_companion checkout."""
+    unless this package runs from a cheshire-skills checkout."""
 
     def git(*arguments: str) -> str:
         result = subprocess.run(["git", "-C", str(CHECKOUT), *arguments], capture_output=True,
@@ -93,7 +93,7 @@ def skill_version() -> str:
         if Path(git("rev-parse", "--show-toplevel")).resolve() != CHECKOUT:
             return "unknown"
         commit = git("rev-parse", "--short", "HEAD")
-        changed = git("status", "--porcelain", "--", "skills")
+        changed = git("status", "--porcelain", "--", "plugins")
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
     return f"{commit}, with uncommitted changes" if changed else commit

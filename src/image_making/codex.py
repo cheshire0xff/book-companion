@@ -1,8 +1,4 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["pydantic>=2.0"]
-# ///
-"""Make one image from a prompt with Codex's built-in image tool.
+"""image-tools codex: make one image from a prompt with Codex's built-in image tool.
 
 It tells Codex to use the prompt word for word, and saves an exact copy of the image.
 
@@ -215,11 +211,10 @@ def save_copy(source: Path, output: Path) -> None:
         raise GenerationError(f"{output} isn't an exact copy of {source}")
 
 
-def generate(prompt_file: Path, output: Path, references: list[Path]) -> Path:
+def generate(prompt: str, output: Path, references: list[Path]) -> Path:
     """Make the image, save a copy, and return the path of Codex's original."""
     # Find every problem we can before using any of the plan's limits.
     check_output(output)
-    prompt = read_prompt(prompt_file)
     check_references(references)
     codex = find_codex()
     check_login(codex)
@@ -231,10 +226,25 @@ def generate(prompt_file: Path, output: Path, references: list[Path]) -> Path:
     return original
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+def make(prompt: str, output: Path, references: list[Path]) -> int:
+    """Make the image, print what happened, and return the exit status."""
+    try:
+        original = generate(prompt, output, references)
+    except subprocess.TimeoutExpired:
+        print(
+            "Codex took too long. It may still have made an image, so check its "
+            "generated_images folder before trying again.",
+            file=sys.stderr,
+        )
+        return 1
+    except (GenerationError, OSError, ValueError) as error:
+        print(f"No image saved: {error}", file=sys.stderr)
+        return 1
+    print(f"Saved: {output}\nOriginal: {original}")
+    return 0
+
+
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "prompt_file", nargs="?", type=Path, help="a UTF-8 text file that holds only the prompt"
     )
@@ -252,11 +262,11 @@ def main() -> int:
         action="store_true",
         help="only check that Codex is installed and signed in with ChatGPT; makes no image",
     )
-    args = parser.parse_args()
+
+
+def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     prompt_file: Path | None = args.prompt_file
     output: Path | None = args.output
-    references: list[Path] = args.reference
-
     try:
         if args.check:
             check_login(find_codex())
@@ -264,20 +274,8 @@ def main() -> int:
             return 0
         if prompt_file is None or output is None:
             parser.error("a prompt file and --output are needed to make an image")
-        original = generate(prompt_file, output, references)
-    except subprocess.TimeoutExpired:
-        print(
-            "Codex took too long. It may still have made an image, so check its "
-            "generated_images folder before trying again.",
-            file=sys.stderr,
-        )
-        return 1
+        prompt = read_prompt(prompt_file)
     except (GenerationError, OSError, ValueError) as error:
         print(f"No image saved: {error}", file=sys.stderr)
         return 1
-    print(f"Saved: {output}\nOriginal: {original}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    return make(prompt, output, args.reference)

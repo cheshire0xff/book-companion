@@ -20,7 +20,7 @@ Every image starts with a prompt saved in a sidecar (sections 1 and 2) and is im
 - **By the user, through the manual page** (section 3). This is how the user makes every image. The page shows them the prompt and reference pictures to copy into the generator they use (ChatGPT Images, unless they say otherwise). They bring the image back to the page, which saves it in `_incoming/images/`, named after the sidecar. Don't give them the prompt to paste instead, and don't ask them to download images into `_incoming/images/` themselves. You cannot access their account, gallery or browser downloads.
 - **By you, with a tool you can run**, only when the user asks you to generate, draw or make the image, or asks for a number of images (section 3). This is optional. Use the tool the user chooses. If they don't choose one, use Codex if they have it; otherwise open the manual page.
 
-If they ask only for the prompt, save the sidecar and offer to open the page. If it isn't clear who should make the image, prepare the prompt and ask whether they'd like to make it through the page, or you to generate it if you can. If the page can't run, such as when you can't run scripts, say so; the sidecar stays ready for when it can.
+If they ask only for the prompt, save the sidecar and offer to open the page. If it isn't clear who should make the image, prepare the prompt and ask whether they'd like to make it through the page, or you to generate it if you can. If the page can't run, such as when you can't run commands, say so; the sidecar stays ready for when it can.
 
 Do not use an API key, a paid image API or another image service unless the user explicitly asks for it and confirms the cost arrangement, not even when another tool fails.
 
@@ -108,7 +108,7 @@ Save the prompt in a Markdown sidecar next to the expected final image, whoever 
 book-library sidecar new <entity folder> <name> --title "<short description>" --depicts "<story point>"
 ```
 
-`<name>` is a descriptive name without a version, such as `valka-full-body`; the command adds the next version, fills in the header and prints the path. Add `--prompt-model "<model>"` only if you know it for certain (see below), `--keyword <keyword>` once for each keyword the image is made with (`modern`, `skimpy`), and `--codex` if you'll make the image with Codex (section 3), not for the manual page. Fill in the sections, then run `book-library sidecar check <sidecar>` and correct what it reports. `--help` explains both. If `book-library` doesn't know `sidecar`, ask the user to update it (step 2 of "Install" in the README).
+`<name>` is a descriptive name without a version, such as `valka-full-body`; the command adds the next version, fills in the header and prints the path. Add `--prompt-model "<model>"` only if you know it for certain (see below), `--keyword <keyword>` once for each keyword the image is made with (`modern`, `skimpy`), and `--codex` if you'll make the image with Codex (section 3), not for the manual page. Fill in the sections, then run `book-library sidecar check <sidecar>` and correct what it reports. `--help` explains both. If `book-library` doesn't know `sidecar`, or `sidecar make` (section 3), ask the user to update it, as `../book-companion/library.md` says.
 
 The image and sidecar share the same versioned base name:
 
@@ -167,10 +167,10 @@ When the user makes the image, assume they used the prepared prompt unchanged, u
 
 ## 3. Making the image with the manual page or a tool
 
-First read `../generate-image/SKILL.md` and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that file is missing, the page and the tools can't run: tell the user, and leave the sidecar ready.
+First load the `image-making:generate-image` skill and follow it. It covers which tool to use, how many images to make, what they may cost, and what to do if a tool fails. If that skill isn't available, the image-making plugin isn't installed, and book-companion needs it: tell the user to install it with `/plugin install image-making@cheshire0xff`, and leave the sidecar ready.
 
 1. Save the sidecar first. Once an image has been made from a sidecar, leave its prompt as it is, and put a changed prompt in a new version of the sidecar. To try the same prompt again, use the same sidecar, until one of its images is imported; after that, make a new version of the sidecar with the same prompt.
-2. Make the image from the sidecar's prompt, word for word, with its reference pictures in order. For the manual page and Codex, use the script below. With another tool, check the sidecar first, and save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension (`-take2`, `-take3` and so on if that name is taken; never overwrite a file). Then write in **Image model** and **Cost** what the tool or the user reports, or `not reported (<tool>)`. If Codex isn't installed or isn't signed in with ChatGPT, tell the user, and offer the manual page instead.
+2. Make the image from the sidecar's prompt, word for word, with its reference pictures in order. For the manual page and Codex, use `book-library sidecar make`, below. With another tool, check the sidecar first, and save the image unchanged in `_incoming/images/`, named after the sidecar with its own file extension (`-take2`, `-take3` and so on if that name is taken; never overwrite a file). Then write in **Image model** and **Cost** what the tool or the user reports, or `not reported (<tool>)`. If Codex isn't installed or isn't signed in with ChatGPT, tell the user, and offer the manual page instead.
 3. Look at the image and compare it with the prompt and any reference pictures, especially the canon details, left and right, hands, and any unwanted text. Give the user its path, say honestly what matches and what doesn't, and say where the sidecar is (and the profile, if you created or added to one).
 4. Import it (section 4) once the user says they want it, or straight away if they already asked you to. Choosing it on the manual page counts as wanting it. If they reject it, save it as a rejected image (section 5). Pointing out a flaw or asking for another version doesn't mean they reject it, so leave it where it is, and ask if it's unclear. For several images at once, see below.
 
@@ -179,10 +179,10 @@ First read `../generate-image/SKILL.md` and follow it. It covers which tool to u
 Run this from the library root, in the background, because it waits until the user finishes on the page, for up to two hours:
 
 ```shell
-uv run --script <this skill's folder>/generate_book_image.py --tool manual <path to the .prompt.md sidecar>
+book-library sidecar make --tool manual <path to the .prompt.md sidecar>
 ```
 
-It makes nothing if `book-library sidecar check` reports a problem, if the sidecar says that Codex makes the image (create it without `--codex`; if it already says so, such as when Codex couldn't run, change **Image model** and **Cost** to what the check's message says first), or if the sidecar already has an imported image (then make a new version of the sidecar). Otherwise it opens the page in the user's browser and prints its address. Tell the user the page is open, and give them the address in case no tab appeared. Then wait for the script to finish; don't check on it in the meantime.
+It makes nothing if `book-library sidecar check` reports a problem, if the sidecar says that Codex makes the image (create it without `--codex`; if it already says so, such as when Codex couldn't run, change **Image model** and **Cost** to what the check's message says first), or if the sidecar already has an imported image (then make a new version of the sidecar). Otherwise it opens the page in the user's browser and prints its address. Tell the user the page is open, and give them the address in case no tab appeared. Then wait for the command to finish; don't check on it in the meantime.
 
 When it saves the image, it prints `Saved:` with the image's path, and `From:` with where the image came from. It adds `Image model:`, `Cost:` and `Changed prompt:` only for what the user filled in on the page. Write the image model and cost into the sidecar, or `not supplied` for one the user left empty. If they changed the prompt, record it as section 2 says. If the image came from a file, add `- Original image filename: <name>` to **Notes**. If the user cancelled, or the time ran out, nothing was saved: ask what they'd like to do.
 
@@ -191,18 +191,18 @@ When it saves the image, it prints `Saved:` with the image's path, and `From:` w
 Run this from the library root, and allow up to 10 minutes:
 
 ```shell
-uv run --script <this skill's folder>/generate_book_image.py <path to the .prompt.md sidecar>
+book-library sidecar make <path to the .prompt.md sidecar>
 ```
 
-It makes nothing if `book-library sidecar check` reports a problem, if the sidecar doesn't say that Codex makes the image (create it with `--codex`), or if the sidecar already has an imported image (then make a new version of the sidecar). It sends the prompt and reference pictures (up to 5) to the `generate-image` script, which runs Codex once and saves the image in `_incoming/images/`, named after the sidecar.
+It makes nothing if `book-library sidecar check` reports a problem, if the sidecar doesn't say that Codex makes the image (create it with `--codex`), or if the sidecar already has an imported image (then make a new version of the sidecar). It sends the prompt and reference pictures (up to 5) to Codex, as `image-tools codex` does, which runs Codex once. It saves the image in `_incoming/images/`, named after the sidecar.
 
 ### Several images at once
 
 A number of images in the request, as in `5 Valka skimpy`, means generating that many different images of that subject. A number that's part of something else, such as `chapter 46` or `v02`, doesn't count.
 
-This works only if you can generate the images yourself; the manual page makes one image at a time, so it doesn't count. Check that first, as `generate-image` says, before you research anything or write any files. If you can't, say so and offer a single image through the manual page. Don't prepare several for the user to make.
+This works only if you can generate the images yourself; the manual page makes one image at a time, so it doesn't count. Check that first, as `image-making:generate-image` says, before you research anything or write any files. If you can't, say so and offer a single image through the manual page. Don't prepare several for the user to make.
 
-Follow "Several images at once" in `../generate-image/SKILL.md`, and:
+Follow "Several images at once" in the `image-making:generate-image` skill, and:
 
 1. **Plan.** Research the subject once, and read all its existing sidecars. Keep its canon details, the style and everything else the user asked for in every image. Vary what the book and the user leave open. Every image must differ from each of the others in at least three of these: story moment or setting, outfit, pose, expression, framing, lighting and colors. Don't repeat the subject's existing images either. Keep hands simple, even when you vary the pose. Check the spoiler rules for each image's own story point. For a character's face, follow what the user asks for. Otherwise, it depends on whether they have chosen one. A face is chosen if they said which one to use, if it's the one in the character's favorite image, or if `pics/` has at least one image showing the face and all such images were made with the same facial choices. Images that haven't been imported don't count unless the user chose one, and no face is chosen if they say they're still looking for the right one.
    - **No face chosen:** give each image clearly different facial choices, following "Facial variety" in section 1, so the user can pick a face. This is on top of the three differences above. Keep canon features the same in every image. If `pics/` already shows different faces, ask first whether to use one of them or try new ones.
@@ -231,7 +231,7 @@ Run `book-library check` and confirm it reports no problem for the image or its 
 
 ## 5. Rejected images
 
-Rejected images and their prompts are kept in `_rejected/`, because they help improve the prompts and skills. Save one only once the user has clearly rejected it. If they ask you to delete it instead, follow the rules in step 6 of "Several images at once" in `../generate-image/SKILL.md`, and delete its sidecar only if no other image needs it.
+Rejected images and their prompts are kept in `_rejected/`, because they help improve the prompts and skills. Save one only once the user has clearly rejected it. If they ask you to delete it instead, follow the rules in step 6 of "Several images at once" in the `image-making:generate-image` skill, and delete its sidecar only if no other image needs it.
 
 Run this from the library root, once for each image:
 

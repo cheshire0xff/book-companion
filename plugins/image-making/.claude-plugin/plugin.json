@@ -1,0 +1,9 @@
+{
+  "name": "image-making",
+  "displayName": "Image Making",
+  "description": "Make images with Codex and your ChatGPT login, another tool you choose, or a page where you bring back an image you made in any generator; and choose from several at once.",
+  "author": { "name": "cheshire0xff" },
+  "repository": "https://github.com/cheshire0xff/cheshire-skills",
+  "license": "MIT",
+  "keywords": ["images", "image generation", "codex"]
+}

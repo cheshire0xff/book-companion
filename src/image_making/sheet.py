@@ -1,8 +1,5 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["pillow>=11.0"]
-# ///
-"""Show several images in one numbered picture, to make choosing between them easier.
+"""image-tools sheet: show several images in one numbered picture, to make choosing
+between them easier.
 
 The numbers follow the order the images are given in. The images aren't changed.
 """
@@ -49,18 +46,16 @@ def make_sheet(paths: list[Path]) -> Image.Image:
     return sheet
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("images", nargs="+", type=Path, help="the images, in order")
     parser.add_argument(
         "--output", required=True, type=Path, help="a new .jpg file to save the picture to"
     )
-    args = parser.parse_args()
+
+
+def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     images: list[Path] = args.images
     output: Path = args.output
-
     try:
         if output.suffix != ".jpg":
             raise ValueError("the output file must end in .jpg")
@@ -74,7 +69,3 @@ def main() -> int:
     for number, path in enumerate(images, start=1):
         print(f"{number}: {path}")
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

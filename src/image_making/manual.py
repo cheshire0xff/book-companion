@@ -1,7 +1,5 @@
-# /// script
-# requires-python = ">=3.12"
-# ///
-"""Let the user make one image from a prompt with any tool, through a page in their browser.
+"""image-tools manual: let the user make one image from a prompt with any tool, through a
+page in their browser.
 
 The page shows the prompt and the reference pictures, ready to copy into an image
 generator. The user brings the image back by dropping the downloaded file on the page,
@@ -34,7 +32,9 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import unquote
 
-PAGE = Path(__file__).with_name("manual_image.html")
+from image_making import IMAGE_SUFFIXES
+
+PAGE = Path(__file__).with_name("manual.html")
 TIMEOUT_MINUTES = 120
 MAX_IMAGE_BYTES = 50 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_IMAGE_BYTES * 4 // 3 + 1024 * 1024  # base64, plus the details
@@ -46,7 +46,6 @@ SIGNATURES = {
     b"GIF87a": ".gif",
     b"GIF89a": ".gif",
 }
-IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 
 
 class ManualError(Exception):
@@ -397,10 +396,33 @@ def report(saved: Saved) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+def make(
+    prompt: str,
+    output: Path,
+    references: list[Path],
+    skip: re.Pattern[str] | None = None,
+    timeout_minutes: float = TIMEOUT_MINUTES,
+    open_browser: bool = True,
+) -> int:
+    """Open the page and wait for the image, print what happened, and return the exit
+    status."""
+    try:
+        check_output(output)
+        check_references(references)
+        if not PAGE.is_file():
+            raise ManualError(f"the page is missing: {PAGE}")
+        saved = run(Session(prompt, output, references, skip), timeout_minutes, open_browser)
+    except KeyboardInterrupt:
+        print("No image saved: stopped", file=sys.stderr)
+        return 1
+    except (ManualError, OSError, ValueError) as error:
+        print(f"No image saved: {error}", file=sys.stderr)
+        return 1
+    print(report(saved))
+    return 0
+
+
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "prompt_file", type=Path, help="a UTF-8 text file that holds only the prompt"
     )
@@ -437,27 +459,13 @@ def main() -> int:
     parser.add_argument(
         "--no-browser", action="store_true", help="only print the page's address"
     )
-    args = parser.parse_args()
-    output: Path = args.output
-    references: list[Path] = args.reference
 
+
+def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
-        check_output(output)
         prompt = read_prompt(args.prompt_file)
-        check_references(references)
-        if not PAGE.is_file():
-            raise ManualError(f"the page is missing: {PAGE}")
-        session = Session(prompt, output, references, args.skip)
-        saved = run(session, args.timeout, not args.no_browser)
-    except KeyboardInterrupt:
-        print("No image saved: stopped", file=sys.stderr)
-        return 1
     except (ManualError, OSError, ValueError) as error:
         print(f"No image saved: {error}", file=sys.stderr)
         return 1
-    print(report(saved))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    return make(prompt, args.output, args.reference, args.skip, args.timeout,
+                not args.no_browser)

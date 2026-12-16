@@ -3,8 +3,8 @@
 check walks the library and reports, one line each, what the tools and skills can't
 use as it is, with its path and what to do about it, grouped by series. sidecar new
 creates a prompt sidecar for book-images, sidecar check checks sidecars' form, sidecar
-import moves an image into its sidecar's pics/, and sidecar reject keeps a rejected image
-and its sidecar in _rejected/.
+make makes a sidecar's image, sidecar import moves an image into its sidecar's pics/, and
+sidecar reject keeps a rejected image and its sidecar in _rejected/.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from book_companion.core.errors import BookError
 from book_companion.core.sidecar import Keyword
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
+from book_companion.library.make import make
 from book_companion.library.rejects import Rejection, reject
 from book_companion.library.sidecars import (
     NewSidecar,
@@ -55,7 +56,7 @@ exit status: 0 without errors, 1 with errors, 2 if the folder has no books/.
 
 SIDECAR_EPILOG = """\
 A sidecar is the <image>.prompt.md file beside each image in an entity's pics/;
-skills/book-images/SKILL.md (section 2) describes it. Run these in the library
+section 2 of the book-images skill describes it. Run these in the library
 folder, so the paths they print work from there.
 """
 
@@ -68,9 +69,9 @@ file, and prints its path.
 
 Image model and Cost say "not supplied yet" until the image is made; then the
 agent writes what the user or the tool reports. With --codex, they say what
-Codex reports, which is nothing: book-images' generate_book_image.py makes an
-image with Codex only from a sidecar that says so, and with the manual page
-only from one that doesn't.
+Codex reports, which is nothing: book-library sidecar make makes an image
+with Codex only from a sidecar that says so, and with the manual page only
+from one that doesn't.
 
 Keywords lists each --keyword given, such as "modern, skimpy", or says "none".
 
@@ -97,13 +98,39 @@ or else from the current folder.
 --tool also reports what keeps that tool from making the image now. No image
 may be imported beside the sidecar yet. For codex, Image model and Cost must
 say that Codex makes it, as sidecar new --codex writes them; for manual (the
-user, with generate-image's manual_image.py page), they must not.
+user, through image-tools' manual page), they must not. sidecar make runs
+this check first.
 
 --json prints, for each sidecar, its problems, its keywords, its prompt word
 for word, its reference pictures with their full paths, and its imported
-image. book-images' generate_book_image.py reads it, with --tool.
+image.
 
 exit status: 0 if every sidecar can be used, 1 if one has a problem.
+"""
+
+MAKE_EPILOG = """\
+The sidecar must be in an entity's pics/ and pass book-library sidecar check
+--tool with the same tool. Its prompt is passed on word for word, with its
+reference pictures in order (up to 5 for Codex). The image is saved unchanged
+in _incoming/images/, named after the sidecar: NAME.png, or NAME-take2.png and
+so on if that name is taken, with any extension. It never overwrites a file,
+and doesn't change the sidecar; import the image with book-library sidecar
+import.
+
+With codex, Codex's built-in image tool makes it, once, with the user's
+ChatGPT login, as image-tools codex does; allow up to 10 minutes. It prints
+Saved: with the image's path and Original: with Codex's own copy.
+
+With manual, it opens a page in the user's browser, where they make the image
+with any tool and bring it back, as image-tools manual does; it prints the
+page's address and waits until they finish there, up to two hours, so run it
+in the background. The page doesn't offer images named after another sidecar.
+It prints Saved:, From:, and Image model:, Cost: and Changed prompt: for what
+the user filled in.
+
+When nothing is saved, it prints a line that starts with "No image saved:".
+
+exit status: 0 if the image was saved, 1 if not.
 """
 
 IMPORT_EPILOG = """\
@@ -162,6 +189,7 @@ class Command(StrEnum):
 class SidecarCommand(StrEnum):
     NEW = "new"
     CHECK = "check"
+    MAKE = "make"
     IMPORT = "import"
     REJECT = "reject"
 
@@ -180,10 +208,11 @@ def build_parser() -> argparse.ArgumentParser:
                                    "(default: the current folder)")
 
     sidecar = sub.add_parser(
-        Command.SIDECAR, help="create and check the prompt sidecars of images, and import "
-                              "or reject images",
-        description="Create a prompt sidecar for book-images, check sidecars' form, move "
-                    "an image into its sidecar's pics/, or keep a rejected one in _rejected/.",
+        Command.SIDECAR, help="create and check the prompt sidecars of images, and make, "
+                              "import or reject images",
+        description="Create a prompt sidecar for book-images, check sidecars' form, make "
+                    "a sidecar's image, move an image into its sidecar's pics/, or keep a "
+                    "rejected one in _rejected/.",
         epilog=SIDECAR_EPILOG, formatter_class=FORMATTER)
     actions = sidecar.add_subparsers(dest="action", required=True)
     new = actions.add_parser(
@@ -226,6 +255,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="also report what keeps this tool from making the image now")
     checks.add_argument("--codex", dest="tool", action="store_const", const=Tool.CODEX,
                         help=argparse.SUPPRESS)  # the name before --tool, for older skills
+
+    makes = actions.add_parser(
+        SidecarCommand.MAKE, help="make a sidecar's image with Codex or the manual page",
+        description="Make a sidecar's image with Codex, or through a page where the user "
+                    "brings back an image they made, and save it in _incoming/images/.",
+        epilog=MAKE_EPILOG, formatter_class=FORMATTER)
+    makes.add_argument("sidecar", type=Path, help="the image's .prompt.md file")
+    makes.add_argument("--tool", type=Tool, choices=list(Tool), default=Tool.CODEX,
+                       help="codex, or manual for the user to make it through a page in "
+                            "their browser (default: codex)")
 
     imports = actions.add_parser(
         SidecarCommand.IMPORT, help="move an image into its sidecar's pics/",
@@ -282,6 +321,8 @@ def _shown(path: Path) -> str:
 def run_sidecar(args: argparse.Namespace) -> int:
     if args.action == SidecarCommand.CHECK:
         return _check_sidecars(args)
+    if args.action == SidecarCommand.MAKE:
+        return make(args.sidecar, args.tool)
     try:
         if args.action == SidecarCommand.NEW:
             details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set,

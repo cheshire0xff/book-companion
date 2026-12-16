@@ -1,41 +1,52 @@
-# Book Companion
+# cheshire-skills
 
-[![CI](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/cheshire0xff/book-companion/actions/workflows/ci.yml)
+[![CI](https://github.com/cheshire0xff/cheshire-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/cheshire0xff/cheshire-skills/actions/workflows/ci.yml)
 
-A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). Six skills handle the work:
+Claude Code plugins, in one marketplace:
+
+| Plugin | What it does |
+| --- | --- |
+| `image-making` | Makes images with Codex and your ChatGPT login, with another tool you choose, or through a page where you bring back an image you made in any generator; and lets you choose from several made at once |
+| `book-companion` | A spoiler-safe companion for your own EPUB library (below). It makes its images with `image-making` |
+
+Every plugin's commands come from one Python package. Install it with [uv](https://docs.astral.sh/uv/), and run the same command again to update it:
+
+```shell
+uv tool install git+https://github.com/cheshire0xff/cheshire-skills
+```
+
+Then, in a Claude Code session, add the marketplace and install a plugin:
+
+```text
+/plugin marketplace add cheshire0xff/cheshire-skills
+/plugin install book-companion@cheshire0xff
+```
+
+`book-companion` needs `image-making`, and Claude Code installs it along with `book-companion`. If yours doesn't, because it's an older version, install `image-making@cheshire0xff` as well. For images only, install just `image-making@cheshire0xff`.
+
+## Book Companion
+
+A spoiler-safe companion for your own EPUB library, run by an AI agent (Claude Code). The library is ordinary files and folders on your machine; this repository holds the tools and skills, never your books. To see what a library looks like, or to try the tools before importing your own books, use the small example library in [`examples/`](examples/README.md). These skills handle the work:
 
 | Skill | Use it for |
 | --- | --- |
 | `/book-companion:book-import` | Importing an EPUB from `_incoming/epubs/` |
 | `/book-companion:book-images` | Preparing image prompts, optionally generating the images, and importing them |
-| `/book-companion:generate-image` | Making images with Codex or another tool (optional), or through a page where you bring back an image you made; book-images uses it, and it can make other images too |
+| `/image-making:generate-image` | Making images with Codex or another tool (optional), or through a page where you bring back an image you made; book-images uses it, and it can make other images too |
 | `/book-companion:book-companion` | Spoiler-safe questions, entity profiles, reading progress |
 | `/book-companion:book-memory-extraction` | The book memory of a finished book, and condensing it |
 | `/book-companion:book-review` | Your own review of a book you've finished, written from an interview |
 
-You can also just ask in plain language; the agent picks the skill from its description. Shared rules live in `skills/book-companion/library.md` (layout, file safety) and `spoiler-rules.md` (reading boundary), which the skills read before working.
+You can also just ask in plain language; the agent picks the skill from its description. Shared rules live in `plugins/book-companion/skills/book-companion/library.md` (layout, file safety) and `spoiler-rules.md` (reading boundary), which the skills read before working.
 
 ## Setup
 
-The tools and the library are separate. You install the plugin and the `book-search` command once, then work from your library folder.
+The tools and the library are separate. You install the plugins and the commands once, then work from your library folder.
 
 1. **Prerequisites:** [uv](https://docs.astral.sh/uv/) and [Calibre](https://calibre-ebook.com/) (its `ebook-convert` does the conversion). Both run on Windows, macOS and Linux; on Linux, make sure `ebook-convert` is on your PATH. Optional: [Codex](https://developers.openai.com/codex), signed in with ChatGPT, if you want the agent to generate images with it. Everything else works without it.
-2. **Install the commands** `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check, and prompt sidecars for images) and `book-view` (a local viewer for your notes and images). Run the same command again to update them:
-
-   ```shell
-   uv tool install git+https://github.com/cheshire0xff/book-companion
-   ```
-
-3. **Install the skills** as a Claude Code plugin. In a Claude Code session:
-
-   ```text
-   /plugin marketplace add cheshire0xff/book-companion
-   /plugin install book-companion@cheshire0xff
-   ```
-
+2. **Install the commands** with the `uv tool install` command at the top: `book-search` (the spoiler-bounded search the skills use for story questions), `book-convert` (EPUB conversion), `book-library` (the library check, and prompt sidecars for images), `book-view` (a local viewer for your notes and images) and `image-tools` (making images).
+3. **Install the skills:** the `book-companion` plugin, with the `/plugin` commands at the top.
 4. **Create your library:** an empty folder with `_incoming/epubs/` and `_incoming/images/` inside. Open that folder in VS Code (or start `claude` in it). The skills treat the current folder as the library. Keeping it in a private git repository is a good way to back it up; never publish it, since it holds your books.
-
-**Other agents.** The skills follow the [Agent Skills](https://agentskills.io) format and refer to their own files by paths relative to the skill folder, so other agents that support skills can use them too. For GitHub Copilot in VS Code, put the six folders from `skills/` in `~/.copilot/skills/` (copies, or junctions to a clone so updates apply), or in your library's `.github/skills/`. Install `book-search` the same way as above. Don't also put them in `~/.claude/skills/` if you use the Claude Code plugin, or Claude Code loads them twice.
 
 ## Import a book
 
@@ -109,9 +120,9 @@ The agent looks at the image and imports it: `book-library sidecar import` copie
 
 Ask for the image itself, for example: **`/book-companion:book-images Generate a full-body portrait of Valka, based only on what I've read.`**
 
-The agent writes the sidecar, then uses the `generate-image` skill, whose script has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. The script sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar. The sidecar says from the start that Codex makes the image, so nothing needs recording afterwards, and `book-library sidecar import` finds the image by its name.
+The agent writes the sidecar, then follows the `image-making:generate-image` skill and runs `book-library sidecar make`, which has Codex's built-in image tool make one image. Codex can come from your PATH or the ChatGPT extension for VS Code. The image is saved unchanged in `_incoming/images/`; have a look, and ask the agent to import it if you like it. To keep a character's face or redraw a picture in another style, tell the agent which existing picture to start from; it is sent to OpenAI with the prompt. It sends exactly the pictures the sidecar lists under **Reference pictures**, and makes nothing if `book-library sidecar check` finds a problem with the sidecar. The sidecar says from the start that Codex makes the image, so nothing needs recording afterwards, and `book-library sidecar import` finds the image by its name.
 
-Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. The script runs only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
+Each image uses your ChatGPT plan's Codex limits, and may use its credits once those run out. It runs Codex only if Codex is signed in with ChatGPT, removes API keys from Codex's environment, and never retries. The agent makes one image per request unless you ask for more. Codex doesn't report the image model, so the sidecar doesn't name one. Codex also keeps the originals, in `~/.codex/generated_images`.
 
 To choose from several different images, add a number: **`/book-companion:book-images 5 Valka`**. This works only if the agent can make the images itself, with Codex or another tool, so it checks that first. It never asks you to make several yourself. The agent plans them all first so that they vary, and makes them one by one, each with its own sidecar. If you haven't chosen a character's face yet, the faces vary too, within what the book says. Once you have, every prompt describes that face. No image in the set is used as a reference for another. Keywords apply to all of them. You get one numbered overview picture, and say which ones stay, for example "keep 2 and 4". The agent imports those and saves the others as rejected images.
 
@@ -177,28 +188,32 @@ Run `book-library check` in your library folder (or `book-library check path/to/
 
 ## Where things live
 
-This repository (the plugin and the `book-search` package):
+This repository (the marketplace, its plugins, and the package with their commands):
 
 ```text
-book-companion/
+cheshire-skills/
 ├── .claude-plugin/
-│   ├── plugin.json             # Claude Code plugin manifest
-│   └── marketplace.json        # lets `/plugin marketplace add` install it from this repo
-├── skills/
-│   ├── book-companion/         # SKILL.md + shared library.md and spoiler-rules.md
-│   ├── book-import/
-│   ├── book-images/            # SKILL.md + generate_book_image.py, which passes a sidecar's prompt and reference pictures to generate-image
-│   ├── generate-image/         # SKILL.md + generate_image.py (makes an image with Codex), manual_image.py and .html (the page for an image you make) and contact_sheet.py (the numbered overview)
-│   ├── book-memory-extraction/ # SKILL.md + condensing.md and memory-log.md
-│   └── book-review/
+│   └── marketplace.json        # lets `/plugin marketplace add` install the plugins from this repo
+├── plugins/
+│   ├── image-making/           # .claude-plugin/plugin.json + skills/generate-image/
+│   └── book-companion/         # .claude-plugin/plugin.json (it needs image-making) + skills/:
+│       ├── book-companion/     #   SKILL.md + shared library.md and spoiler-rules.md
+│       ├── book-import/
+│       ├── book-images/
+│       ├── book-memory-extraction/   # SKILL.md + condensing.md and memory-log.md
+│       ├── book-memory-factcheck-experimental/
+│       └── book-review/
 ├── examples/library/           # a small example library of invented books
-├── pyproject.toml, uv.lock     # uv project; provides the `book-search`, `book-convert`, `book-library` and `book-view` commands
-├── src/book_companion/
-│   ├── core/                   # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
-│   ├── search/                 # the book-search command
-│   ├── convert/                # the book-convert command
-│   ├── library/                # the book-library command (the library check; sidecar new, check, import and reject)
-│   └── view/                   # the book-view command (local notes and image viewer)
+├── pyproject.toml, uv.lock     # uv project: the cheshire-skills package, with every command
+├── src/
+│   ├── image_making/           # the image-tools command: codex (makes an image with Codex), manual and
+│   │                           # manual.html (the page for an image you make) and sheet (the numbered overview)
+│   └── book_companion/
+│       ├── core/               # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
+│       ├── search/             # the book-search command
+│       ├── convert/            # the book-convert command
+│       ├── library/            # the book-library command (the library check; sidecar new, check, make, import and reject)
+│       └── view/               # the book-view command (local notes and image viewer)
 └── tests/
 ```
 
@@ -213,21 +228,25 @@ Your library (your own folder, not part of this repository):
 └── books/                      # organized library; created as needed
 ```
 
-The detailed agent workflows are in the `SKILL.md` files under `skills/`. The book workflow is kept in on-demand skills rather than always-loaded project instructions. After a successful import, `_incoming/epubs/` is empty because the EPUB has been moved into its book directory.
+The detailed agent workflows are in the `SKILL.md` files under each plugin's `skills/`. The book workflow is kept in on-demand skills rather than always-loaded project instructions. After a successful import, `_incoming/epubs/` is empty because the EPUB has been moved into its book directory.
 
 ## Development
 
 Run `uv sync` in this repository. Before committing, run `uv run ruff check`, `uv run mypy` (strict, with the pydantic plugin) and `uv run pytest`.
 
-To use your working copy directly, without the plugin, install `book-search` in editable mode and link each skill folder into your personal skills folders (Windows; directory junctions need no admin rights):
+The package has a module per plugin. `image_making` never imports the others (a test checks this), so it could become a package of its own; they may import it. A plugin gets a package of its own only if it brings heavy dependencies.
 
-```powershell
+To use your working copy, install the package in editable mode, and add the working copy as a local marketplace. In a terminal:
+
+```shell
 uv tool install --editable <path-to-this-repo>
-foreach ($dir in "$HOME\.claude\skills", "$HOME\.copilot\skills") {
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    Get-ChildItem <path-to-this-repo>\skills -Directory |
-        ForEach-Object { New-Item -ItemType Junction -Path "$dir\$($_.Name)" -Target $_.FullName }
-}
 ```
 
-The skills then work in every folder without a plugin prefix (`/book-import`), and edits apply at the next session. Don't install the plugin as well, or each skill loads twice.
+Then in a Claude Code session:
+
+```text
+/plugin marketplace add <path-to-this-repo>
+/plugin install book-companion@cheshire0xff
+```
+
+Plugins from a local marketplace load from the working copy itself, so edits to the skills apply after `/reload-plugins` or at the next session. Don't also link the skill folders into `~/.claude/skills/`, or each skill loads twice.

@@ -1,11 +1,12 @@
-"""The generate-image skill's numbered overview."""
+"""image-tools sheet: the numbered overview."""
 
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
-import contact_sheet
+from image_making import cli
+from image_making import sheet as contact_sheet
 
 COLORS = ["red", "lime", "blue", "yellow", "magenta"]
 
@@ -35,15 +36,13 @@ def test_make_sheet_shows_every_image_in_order(images: list[Path]) -> None:
 def test_main_lists_the_numbers_and_never_overwrites(
     images: list[Path],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     output = tmp_path / "overview.jpg"
     before = [path.read_bytes() for path in images]
     arguments = [*map(str, images[:2]), "--output", str(output)]
-    monkeypatch.setattr("sys.argv", ["contact_sheet.py", *arguments])
 
-    assert contact_sheet.main() == 0
+    assert cli.main(["sheet", *arguments]) == 0
     assert capsys.readouterr().out.splitlines() == [
         f"Saved: {output}",
         f"1: {images[0]}",
@@ -54,5 +53,5 @@ def test_main_lists_the_numbers_and_never_overwrites(
     assert [path.read_bytes() for path in images] == before
 
     saved = output.read_bytes()
-    assert contact_sheet.main() == 1
+    assert cli.main(["sheet", *arguments]) == 1
     assert output.read_bytes() == saved
