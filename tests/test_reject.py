@@ -256,8 +256,8 @@ def test_it_works_from_any_folder_with_full_paths(
 def test_skill_version_is_the_commit_of_this_repository_only(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checkout = tmp_path.resolve() / "checkout"
-    (checkout / "skills").mkdir(parents=True)
-    skill = checkout / "skills" / "SKILL.md"
+    (checkout / "plugins").mkdir(parents=True)
+    skill = checkout / "plugins" / "SKILL.md"
     skill.touch()
 
     def git(*arguments: str) -> str:
@@ -275,7 +275,7 @@ def test_skill_version_is_the_commit_of_this_repository_only(
     assert rejects.skill_version() == commit
     skill.write_text("changed", encoding="utf-8")
     assert rejects.skill_version() == f"{commit}, with uncommitted changes"
-    monkeypatch.setattr(rejects, "CHECKOUT", checkout / "skills")
+    monkeypatch.setattr(rejects, "CHECKOUT", checkout / "plugins")
     assert rejects.skill_version() == "unknown"
 
 

@@ -4,8 +4,13 @@
   "owner": { "name": "cheshire0xff" },
   "plugins": [
     {
+      "name": "image-making",
+      "source": "./plugins/image-making",
+      "description": "Make images with Codex, another tool, or a page where you bring back an image you made"
+    },
+    {
       "name": "book-companion",
-      "source": "./",
+      "source": "./plugins/book-companion",
       "description": "Spoiler-safe companion for your own EPUB library"
     }
   ]

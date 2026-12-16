@@ -1,4 +1,4 @@
-"""The generate-image skill's manual page: the server and the saving, without a browser."""
+"""image-tools manual: the page's server and the saving, without a browser."""
 
 import base64
 import http.client
@@ -12,9 +12,8 @@ from pathlib import Path
 
 import pytest
 
-import generate_book_image
-import manual_image
-from manual_image import Details, ManualError, Saved, Server, Session
+from image_making import manual
+from image_making.manual import Details, ManualError, Saved, Server, Session
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"png image"
 JPEG = b"\xff\xd8\xff\xe0" + b"jpeg image"
@@ -75,31 +74,31 @@ def encoded(data: bytes) -> str:
     [(PNG, ".png"), (JPEG, ".jpg"), (WEBP, ".webp"), (b"GIF89a...", ".gif")],
 )
 def test_the_image_type_decides_the_extension(data: bytes, suffix: str) -> None:
-    assert manual_image.image_suffix(data) == suffix
+    assert manual.image_suffix(data) == suffix
 
 
 def test_other_files_arent_images() -> None:
     with pytest.raises(ManualError, match="isn't a PNG, JPEG, WebP or GIF image"):
-        manual_image.image_suffix(b"<html>")
+        manual.image_suffix(b"<html>")
 
 
 def test_check_output_refuses_a_name_used_with_any_image_extension(folder: Path) -> None:
     (folder / "mira-v01.webp").touch()
     with pytest.raises(ManualError, match=r"mira-v01\.webp already exists"):
-        manual_image.check_output(folder / "mira-v01.png")
+        manual.check_output(folder / "mira-v01.png")
     with pytest.raises(ManualError, match="must end in"):
-        manual_image.check_output(folder / "mira-v02.txt")
+        manual.check_output(folder / "mira-v02.txt")
     with pytest.raises(ManualError, match="isn't a folder"):
-        manual_image.check_output(folder / "missing" / "mira-v01.png")
+        manual.check_output(folder / "missing" / "mira-v01.png")
 
 
 def test_read_prompt_drops_a_byte_order_mark(tmp_path: Path) -> None:
     prompt = tmp_path / "prompt.txt"
     prompt.write_bytes("﻿One.\n\nTwo.\n".encode())
-    assert manual_image.read_prompt(prompt) == "One.\n\nTwo."
+    assert manual.read_prompt(prompt) == "One.\n\nTwo."
     prompt.write_text(" \n", encoding="utf-8")
     with pytest.raises(ManualError, match="is empty"):
-        manual_image.read_prompt(prompt)
+        manual.read_prompt(prompt)
 
 
 # -- the page -----------------------------------------------------------------
@@ -231,27 +230,27 @@ def test_run_says_when_the_page_was_cancelled(
     session.cancelled = True
     session.done.set()
     with pytest.raises(ManualError, match="the user cancelled on the page"):
-        manual_image.run(session, 1, open_browser=False)
+        manual.run(session, 1, open_browser=False)
     assert capsys.readouterr().out.startswith("Page: http://127.0.0.1:")
 
 
 def test_run_stops_waiting_when_the_time_runs_out(session: Session) -> None:
     with pytest.raises(ManualError, match="nobody finished the page in 0.0001 minutes"):
-        manual_image.run(session, 0.0001, open_browser=False)
+        manual.run(session, 0.0001, open_browser=False)
 
 
 def test_run_returns_what_was_saved(session: Session, folder: Path) -> None:
     session.save_data(PNG, "pasted", Details())
     session.done.set()
-    assert manual_image.run(session, 1, open_browser=False).path == folder / "mira-v01.png"
+    assert manual.run(session, 1, open_browser=False).path == folder / "mira-v01.png"
 
 
 def test_the_report_gives_only_what_the_user_said(folder: Path) -> None:
     path = folder / "mira-v01.png"
-    assert manual_image.report(Saved(path, "pasted", Details())) == (
+    assert manual.report(Saved(path, "pasted", Details())) == (
         f"Saved: {path}\nFrom: pasted"
     )
-    assert manual_image.report(Saved(path, "pasted", Details("m", "c", "One.\nTwo."))) == (
+    assert manual.report(Saved(path, "pasted", Details("m", "c", "One.\nTwo."))) == (
         f"Saved: {path}\nFrom: pasted\nImage model: m\nCost: c\nChanged prompt:\nOne.\nTwo."
     )
 
@@ -267,7 +266,7 @@ def test_the_script_ends_even_if_the_reply_to_a_save_fails(
     def gone(*args: object, **options: object) -> None:
         raise BrokenPipeError
 
-    monkeypatch.setattr(manual_image.Handler, "_json", gone)
+    monkeypatch.setattr(manual.Handler, "_json", gone)
     with pytest.raises((urllib.error.URLError, http.client.HTTPException, OSError)):
         post(server, "save", {"image": encoded(PNG)})
     assert session.done.wait(5) and session.saved is not None
@@ -292,7 +291,7 @@ def test_a_failed_move_leaves_no_copy_behind(
 
 
 def test_images_named_after_something_else_arent_offered(folder: Path) -> None:
-    pattern = re.compile(generate_book_image.SIDECAR_NAMED)
+    pattern = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-v\d+(?:-take\d+)?")  # as sidecar make's
     session = Session("A.", folder / "mira-v01.png", [], pattern)
     (folder / "valka-v03.png").write_bytes(PNG)  # Codex, saving for another sidecar
     (folder / "mira-v01.jpg").write_bytes(JPEG)  # the output's own name

@@ -2,11 +2,11 @@
 
 `new` fills in what the library already knows (the next free version, the entity, the
 reading progress and today's date) and leaves the sections only an agent can write empty.
-`check` reports what keeps the tools from using a sidecar as it is; with --json --tool,
-it also gives the prompt and the reference pictures, which is how book-images'
-generate_book_image.py reads them. `import` moves an image from _incoming/images/ into the
-sidecar's pics/; `reject` (rejects.py) moves it to _rejected/. None of them changes a
-sidecar that is already there.
+`check` reports what keeps the tools from using a sidecar as it is, and with --json also
+gives the prompt and the reference pictures. `make` (make.py) makes a sidecar's image,
+`import` moves an image from _incoming/images/ into the sidecar's pics/, and `reject`
+(rejects.py) moves it to _rejected/. None of them changes a sidecar that is already
+there.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from book_companion.core.progress import parse_progress
 _VERSIONED = re.compile(r"-v\d+$")
 _SET = re.compile(r"([1-9]\d*)/([1-9]\d*)")
 # An image named after a sidecar, such as valka-portrait-v05.png or -v05-take2.png.
-_SIDECAR_NAMED = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-v\d+(?:-take\d+)?")
+SIDECAR_NAMED = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-v\d+(?:-take\d+)?")
 
 
 @dataclass(frozen=True)
@@ -139,10 +139,10 @@ class Checked:
 
 
 class Tool(StrEnum):
-    """What makes an image from a sidecar with generate_book_image.py."""
+    """What makes an image from a sidecar with sidecar make."""
 
     CODEX = "codex"
-    MANUAL = "manual"  # the user, with generate-image's manual_image.py page
+    MANUAL = "manual"  # the user, through image-tools' manual page
 
 
 def check(path: Path, tool: Tool | None = None) -> Checked:
@@ -166,7 +166,7 @@ def check(path: Path, tool: Tool | None = None) -> Checked:
 
 
 def _tool_problems(path: Path, read: sidecar.Sidecar, tool: Tool) -> list[sidecar.Problem]:
-    """What keeps generate_book_image.py from making the sidecar's image with `tool`."""
+    """What keeps sidecar make from making the sidecar's image with `tool`."""
     found = []
     says_codex = [read.fields.get(name) == value
                   for name, value in sidecar.CODEX_FIELDS.items()]
@@ -286,7 +286,7 @@ def pick_image(root: Path, path: Path, image: Path | None) -> tuple[Path, list[P
     waiting = _waiting(root, base)
     if image is not None:
         image = _staged(root, image)
-        if not named_after(image, base) and _SIDECAR_NAMED.fullmatch(image.stem):
+        if not named_after(image, base) and SIDECAR_NAMED.fullmatch(image.stem):
             raise BookError(f"{image.name} is named after another sidecar, not {path.name}.")
     elif len(waiting) == 1:
         image = waiting[0]

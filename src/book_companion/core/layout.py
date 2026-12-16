@@ -1,6 +1,6 @@
 """The library's layout: the folder and file names the tools and skills agree on.
 
-skills/book-companion/library.md describes the same layout for agents.
+plugins/book-companion/skills/book-companion/library.md describes the same layout for agents.
 """
 
 from __future__ import annotations
@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from pathlib import Path
+
+from image_making import IMAGE_SUFFIXES as IMAGE_SUFFIXES  # images in pics/ and _incoming/
 
 BOOKS = "books"  # in the library root: books/<author>/<series>/ and books/<author>/standalone/
 INCOMING = "_incoming"  # in the library root: files waiting to be imported
@@ -30,7 +32,6 @@ REVIEW_FILE = "review.md"
 MEMORY_FILES = ("chapters.md", "chapters-condensed.md", "reference.md")  # finished books only
 DESCRIPTION_FILE = "description.md"
 FAVORITE_FILE = "favorite.txt"  # in an entity, optional: the filename of its favorite image
-IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 PROMPT_SUFFIX = ".prompt.md"
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # readable, lowercase, hyphen-separated

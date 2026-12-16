@@ -1,8 +1,8 @@
 """Prompt sidecars: the <image>.prompt.md file beside each image in an entity's pics/.
 
-skills/book-images/SKILL.md (section 2) describes the format for agents. A sidecar is
-Markdown: a "# Image prompt: ..." title, header fields as "- Name: value" lines, then "## "
-sections. The tools read only its form, never judge what it says:
+The book-images skill (section 2 of its SKILL.md) describes the format for agents. A
+sidecar is Markdown: a "# Image prompt: ..." title, header fields as "- Name: value" lines,
+then "## " sections. The tools read only its form, never judge what it says:
 
 - every header field and section of the template is there, and none is empty;
 - Keywords is "none", or the book-images keywords the image was made with, such as
@@ -68,8 +68,8 @@ class Heading(StrEnum):
 # What a new sidecar says about the image it doesn't have yet. The agent fills these in
 # with what the user or the tool reports, once the image is made.
 NEW_FIELDS = {Field.IMAGE_MODEL: "not supplied yet", Field.COST: "not supplied"}
-# What a sidecar says about an image Codex makes, which reports neither. book-images'
-# generate_book_image.py makes an image only from a sidecar that says this.
+# What a sidecar says about an image Codex makes, which reports neither. book-library
+# sidecar make makes an image with Codex only from a sidecar that says this.
 CODEX_FIELDS = {
     Field.IMAGE_MODEL: "not reported (Codex's built-in image tool)",
     Field.COST: "Codex limits or credits of the user's ChatGPT plan; amount not reported",
