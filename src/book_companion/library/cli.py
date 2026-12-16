@@ -19,6 +19,7 @@ from pathlib import Path
 
 from book_companion.core.cli import FORMATTER, utf8_streams
 from book_companion.core.errors import BookError
+from book_companion.core.sidecar import Keyword
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
 from book_companion.library.rejects import Rejection, reject
@@ -71,6 +72,8 @@ Codex reports, which is nothing: book-images' generate_book_image.py makes an
 image with Codex only from a sidecar that says so, and with the manual page
 only from one that doesn't.
 
+Keywords lists each --keyword given, such as "modern, skimpy", or says "none".
+
 It leaves the sections only an agent can write empty, and book-library sidecar
 check reports them until they are filled in.
 
@@ -80,7 +83,8 @@ exit status: 0 if the sidecar was created, 2 if not.
 CHECK_SIDECAR_EPILOG = """\
 It checks the form, not whether what the sidecar says is right: every header
 field and section of the template is there, none of them empty (write
-unknown, or '- None.'), every line of the prompt is quoted with '>', and the
+unknown, or '- None.'), Keywords is 'none' or keywords separated by commas
+(modern, skimpy), every line of the prompt is quoted with '>', and the
 reference pictures are '- None.' or a list numbered in the order they are
 attached, each in the library:
 
@@ -95,9 +99,9 @@ may be imported beside the sidecar yet. For codex, Image model and Cost must
 say that Codex makes it, as sidecar new --codex writes them; for manual (the
 user, with generate-image's manual_image.py page), they must not.
 
---json prints, for each sidecar, its problems, its prompt word for word, its
-reference pictures with their full paths, and its imported image. book-images'
-generate_book_image.py reads it, with --tool.
+--json prints, for each sidecar, its problems, its keywords, its prompt word
+for word, its reference pictures with their full paths, and its imported
+image. book-images' generate_book_image.py reads it, with --tool.
 
 exit status: 0 if every sidecar can be used, 1 if one has a problem.
 """
@@ -205,6 +209,10 @@ def build_parser() -> argparse.ArgumentParser:
                           "about it to Notes")
     new.add_argument("--codex", action="store_true",
                      help="the image is to be made with Codex; fills in Image model and Cost")
+    new.add_argument("--keyword", dest="keywords", action="append", default=[],
+                     type=Keyword, choices=list(Keyword),
+                     help="a keyword the request used; give it once for each keyword "
+                          "(default: Keywords says none)")
     checks = actions.add_parser(
         SidecarCommand.CHECK, help="report what keeps the tools from using sidecars",
         description="Report, for each sidecar, what keeps the tools from using it as it is.",
@@ -277,7 +285,7 @@ def run_sidecar(args: argparse.Namespace) -> int:
     try:
         if args.action == SidecarCommand.NEW:
             details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set,
-                                 args.codex)
+                                 args.codex, tuple(args.keywords))
             print(_shown(create(args.entity, args.name, details)))
         elif args.action == SidecarCommand.REJECT:
             rejection = Rejection(args.reason, args.note, args.keep_sidecar)

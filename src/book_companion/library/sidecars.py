@@ -48,6 +48,7 @@ class NewSidecar:
     prompt_model: str = "unknown"
     in_set: str | None = None  # "2/5": the second of five images made together
     codex: bool = False  # the image is to be made with Codex
+    keywords: tuple[sidecar.Keyword, ...] = ()  # the request's keywords, such as skimpy
 
 
 def create(entity: Path, name: str, details: NewSidecar, today: date | None = None) -> Path:
@@ -71,7 +72,7 @@ def create(entity: Path, name: str, details: NewSidecar, today: date | None = No
         title=details.title.strip(), entity=_entity_name(entity), depicts=details.depicts.strip(),
         progress=sidecar.progress_line(parse_progress(progress_file)), prepared=today,
         prompt_model=details.prompt_model.strip() or "unknown", codex=details.codex,
-        notes=notes)
+        notes=notes, keywords=details.keywords)
 
     pics = entity / PICS
     pics.mkdir(exist_ok=True)
@@ -195,6 +196,8 @@ def as_json(checked: Checked) -> dict[str, object]:
     return {
         "sidecar": str(checked.path),
         "problems": [problem.text for problem in checked.problems],
+        "keywords": ([word.value for word in sidecar.Keyword if word in read.keywords]
+                     if read and read.keywords is not None else None),
         "prompt": read.prompt if read else None,
         "references": [{"number": reference.number, "path": reference.path,
                         "file": str(checked.root / reference.path),

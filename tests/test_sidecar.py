@@ -81,14 +81,52 @@ def test_missing_and_empty_fields_and_sections() -> None:
 def test_repeated_fields_and_sections() -> None:
     text = sidecar_text().replace("- Cost: not supplied\n", "- Cost: none\n- Cost: some\n")
     text += "\n## Prompt\n> Another.\n"
-    assert problems(text) == ["has two '## Prompt' sections (line 30).",
-                              "sets 'Cost' twice (line 10)."]
+    assert problems(text) == ["has two '## Prompt' sections (line 31).",
+                              "sets 'Cost' twice (line 11)."]
     assert sidecar.parse(text).prompt == "A woman with grey eyes."  # the first one
 
 
 def test_other_fields_and_sections_are_allowed() -> None:
     text = sidecar_text().replace("- Cost: not supplied\n", "- Cost: none\n- Setting: a\n")
     assert problems(text + "\n## Rejection\n- Rejected: 2026-11-09\n") == []
+
+
+@pytest.mark.parametrize(("value", "keywords"), [
+    ("none", set()),
+    ("skimpy", {"skimpy"}),
+    ("skimpy, modern", {"modern", "skimpy"}),
+    ("modern,skimpy", {"modern", "skimpy"}),
+])
+def test_keywords(value: str, keywords: set[str]) -> None:
+    read = sidecar.parse(sidecar_text(keywords=value))
+    assert read.problems == []
+    assert read.keywords is not None
+    assert {word.value for word in read.keywords} == keywords
+
+
+@pytest.mark.parametrize("value", [
+    "Skimpy", "`skimpy`", "none, skimpy", "skimpy, skimpy", "modern skimpy", "unknown",
+])
+def test_unreadable_keywords(value: str) -> None:
+    read = sidecar.parse(sidecar_text(keywords=value))
+    assert read.keywords is None
+    assert problems(sidecar_text(keywords=value)) == [
+        f"has '- Keywords: {value}', which the tools can't read; write none, or the "
+        "keywords the image was made with, separated by commas (modern, skimpy)."]
+
+
+def test_missing_or_empty_keywords() -> None:
+    assert problems(sidecar_text().replace("- Keywords: none\n", "")) == [
+        "has no 'Keywords' field."]
+    assert problems(sidecar_text(keywords="")) == [
+        "leaves 'Keywords' empty; write none if the image has none."]
+    assert sidecar.parse(sidecar_text(keywords="")).keywords is None
+
+
+def test_keywords_line() -> None:
+    assert sidecar.keywords_line([]) == "none"
+    assert sidecar.keywords_line([sidecar.Keyword.SKIMPY, sidecar.Keyword.MODERN]) == \
+        "modern, skimpy"
 
 
 def test_the_prompt_keeps_every_quoted_paragraph() -> None:
@@ -128,8 +166,8 @@ def test_no_references(none: str) -> None:
 
 
 @pytest.mark.parametrize(("references", "problem"), [
-    ("- `books/a.png`: a bullet, not a number", "can't read (line 24)"),
-    ("Attach books/a.png.", "can't read (line 24)"),
+    ("- `books/a.png`: a bullet, not a number", "can't read (line 25)"),
+    ("Attach books/a.png.", "can't read (line 25)"),
     ("- None.\n1. `books/a.png`: but one", "says '## Reference pictures' has none"),
     ("2. `books/a.png`: face", "out of order"),
     ("1. `books/a.png`: face\n1. `books/b.png`: dress", "out of order"),
@@ -197,6 +235,7 @@ def test_new_fills_in_what_the_library_knows(library: Path) -> None:
         "# Image prompt: Mira by the river\n\n"
         "- Entity: Mira Vale\n"
         "- Depicts: current reading progress\n"
+        "- Keywords: none\n"
         "- Reading progress at preparation: volume 2, part 1, chapter 2 "
         "(status: reading, updated 2026-11-08)\n"
         "- Prepared: 2026-12-02\n"
@@ -307,6 +346,7 @@ def test_cli_check_json_gives_the_prompt_and_full_picture_paths(library: Path,
     assert json.loads(out) == [{
         "sidecar": str(library / ARMORED),
         "problems": [],
+        "keywords": [],
         "prompt": "A woman with grey eyes.",
         "references": [{"number": 1, "path": PORTRAIT, "file": str(library / PORTRAIT),
                         "purpose": "her face"}],
@@ -318,6 +358,18 @@ def test_cli_check_json_gives_the_prompt_and_full_picture_paths(library: Path,
     code, out, _ = run(capsys, "sidecar", "check", "--json", "notes.prompt.md")
     [report] = json.loads(out)
     assert code == 1 and report["prompt"] == "Hi." and report["problems"]
+    assert report["keywords"] is None
+
+
+def test_cli_new_with_keywords(library: Path, capsys: Capture) -> None:
+    code, out, _ = run(capsys, "sidecar", "new", MIRA, "mira-portrait", "--title", "Mira",
+                       "--keyword", "skimpy", "--keyword", "modern")
+    assert code == 0
+    assert "- Keywords: modern, skimpy\n" in Path(out.strip()).read_text(encoding="utf-8")
+    code, out, _ = run(capsys, "sidecar", "check", "--json", out.strip())
+    assert json.loads(out)[0]["keywords"] == ["modern", "skimpy"]
+    with pytest.raises(SystemExit):
+        main(["sidecar", "new", MIRA, "mira-portrait", "--title", "Mira", "--keyword", "nsfw"])
 
 
 def test_cli_check_codex_needs_codex_and_no_imported_image(library: Path,

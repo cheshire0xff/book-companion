@@ -93,6 +93,8 @@ Add the word `modern` to a request for fan art of a character in present-day clo
 
 Add the word `skimpy` to a request to give a woman a more revealing fantasy outfit, without nudity. It applies only to that request, only to women the book clearly shows are adults, and never to men. Without the word, nothing changes.
 
+Each image's sidecar lists the keywords it was made with under **Keywords**, or says `none`, so tools can tell these images apart, for example to leave them out of something you share.
+
 ### Make it yourself
 
 Ask for the image, for example: **`/book-companion:book-images Make a full-body portrait of Valka, based only on what I've read. I'll make it myself.`**

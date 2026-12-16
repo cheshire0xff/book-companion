@@ -2,6 +2,7 @@
 
 - Entity: Nell Harrow
 - Depicts: current reading progress (volume 2, chapter 3)
+- Keywords: none
 - Reading progress at preparation: volume 2, chapter 3 (status: reading, updated 2026-11-10)
 - Prepared: 2026-11-10
 - Prompt model: Claude Opus 5.5
