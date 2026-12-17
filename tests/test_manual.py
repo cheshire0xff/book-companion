@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from image_making import manual
 from image_making.manual import Details, ManualError, Saved, Server, Session
@@ -18,6 +19,7 @@ from image_making.manual import Details, ManualError, Saved, Server, Session
 PNG = b"\x89PNG\r\n\x1a\n" + b"png image"
 JPEG = b"\xff\xd8\xff\xe0" + b"jpeg image"
 WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"webp image"
+AVIF = b"\x00\x00\x00\x1cftypavif" + b"avif image"
 
 
 @pytest.fixture
@@ -71,15 +73,17 @@ def encoded(data: bytes) -> str:
 
 @pytest.mark.parametrize(
     ("data", "suffix"),
-    [(PNG, ".png"), (JPEG, ".jpg"), (WEBP, ".webp"), (b"GIF89a...", ".gif")],
+    [(PNG, ".png"), (JPEG, ".jpg"), (WEBP, ".webp"), (AVIF, ".avif"), (b"GIF89a...", ".gif")],
 )
 def test_the_image_type_decides_the_extension(data: bytes, suffix: str) -> None:
     assert manual.image_suffix(data) == suffix
 
 
 def test_other_files_arent_images() -> None:
-    with pytest.raises(ManualError, match="isn't a PNG, JPEG, WebP or GIF image"):
+    with pytest.raises(ManualError, match="isn't a PNG, JPEG, WebP, AVIF or GIF image"):
         manual.image_suffix(b"<html>")
+    with pytest.raises(ManualError, match="isn't a PNG"):
+        manual.image_suffix(b"\x00\x00\x00\x18ftypmp42")  # another file of the same family
 
 
 def test_check_output_refuses_a_name_used_with_any_image_extension(folder: Path) -> None:
@@ -210,6 +214,17 @@ def test_an_image_saved_into_the_folder_is_offered_and_renamed(
     assert session.saved.details == Details(cost="free")
 
 
+@pytest.mark.parametrize(("name", "content_type"), [
+    ("waiting.avif", "image/avif"), ("waiting.webp", "image/webp"), ("waiting.JPG", "image/jpeg"),
+])
+def test_images_are_served_with_their_own_type(
+    server: Server, folder: Path, name: str, content_type: str
+) -> None:
+    (folder / name).write_bytes(AVIF)
+    with urllib.request.urlopen(f"{server.url}waiting/{name}") as response:
+        assert response.headers["Content-Type"] == content_type
+
+
 def test_only_waiting_images_can_be_taken(server: Server, session: Session) -> None:
     status, answer = post(server, "save", {"waiting": "../face.png"})
     assert status == 400 and "isn't waiting" in str(answer["error"])
@@ -237,6 +252,29 @@ def test_run_says_when_the_page_was_cancelled(
 def test_run_stops_waiting_when_the_time_runs_out(session: Session) -> None:
     with pytest.raises(ManualError, match="nobody finished the page in 0.0001 minutes"):
         manual.run(session, 0.0001, open_browser=False)
+
+
+def test_an_avif_reference_is_shown_as_a_png_copy_outside_its_folder(
+    tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """For generators that don't take AVIF; the copy goes away when the page is done."""
+    avif, png = tmp_path / "face.avif", tmp_path / "hall.png"
+    Image.new("RGB", (8, 4), (10, 120, 200)).save(avif, "AVIF", quality=100)
+    png.write_bytes(PNG)
+    shown: list[Path] = []
+
+    def fake_run(session: Session, timeout_minutes: float, open_browser: bool) -> Saved:
+        shown.extend(session.references)
+        with Image.open(session.references[0]) as copy:
+            assert copy.format == "PNG" and copy.size == (8, 4)
+        assert session.info()["references"] == ["face.png", "hall.png"]
+        raise ManualError("the user cancelled on the page")
+
+    monkeypatch.setattr(manual, "run", fake_run)
+    assert manual.make("A face.", folder / "mira-v01.png", [avif, png], open_browser=False) == 1
+    assert shown[0].parent != tmp_path and not shown[0].exists()
+    assert shown[1] == png
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["face.avif", "hall.png", "images"]
 
 
 def test_run_returns_what_was_saved(session: Session, folder: Path) -> None:

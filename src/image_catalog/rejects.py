@@ -2,7 +2,8 @@
 
 Rejected images help improve the prompts and skills, so they are kept, not deleted. Each
 gets its own folder, _rejected/<the folder's path in the content folder>/<name>-<code>/,
-holding the image as image.<ext> and a copy of the sidecar as prompt.md, with a
+holding the image as image.<ext>, stored as the catalogue's settings say (store.py), and
+a copy of the sidecar as prompt.md, with a
 "## Rejection" section added at its end. The code comes from the image, so a reused
 version number can't clash and the same image can't be saved twice. Both copies are
 written and checked before anything is removed, and no file is overwritten. The sidecar
@@ -20,10 +21,13 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from image_catalog import settings
 from image_catalog.catalog import Catalog
 from image_catalog.errors import CatalogError
 from image_catalog.layout import PROMPT_SUFFIX, REJECTED, REJECTED_PROMPT
+from image_catalog.settings import Images
 from image_catalog.sidecars import imported_image, located, named_after, pick_image
+from image_catalog.store import store
 
 
 def _checkout(start: Path) -> Path | None:
@@ -52,12 +56,15 @@ class Rejection:
 class Rejected:
     folder: Path  # the image's folder in _rejected/
     sidecar_kept: bool  # the sidecar is also still in pics/
+    original: Path | None = None  # in _originals/, if the settings converted the image
 
 
 def reject(path: Path, image: Path | None, rejection: Rejection, catalog: Catalog) -> Rejected:
     """Save the image and its sidecar in _rejected/, then remove them, unless the sidecar
-    must stay. Without `image`, it is the one image waiting under the sidecar's name."""
+    must stay. Without `image`, it is the one image waiting under the sidecar's name. The
+    image is stored as the catalogue's settings say (store.py)."""
     path, root = located(path, catalog)
+    images = settings.load(root, catalog).images
     image, other_takes = pick_image(root, path, image, catalog)
     sidecar_content, image_content = path.read_bytes(), image.read_bytes()
     folder = _folder(root, catalog, path, image, image_content)
@@ -66,8 +73,7 @@ def reject(path: Path, image: Path | None, rejection: Rejection, catalog: Catalo
 
     kept = rejection.keep_sidecar or bool(other_takes) or imported_image(path) is not None
     section = _section(image, path, rejection, kept)
-    _save(root / REJECTED, folder, {
-        f"image{image.suffix.lower()}": image_content,
+    original = _save(root, folder, image, images, {
         REJECTED_PROMPT: _add_section(sidecar_content, section),
     })
     try:
@@ -77,7 +83,7 @@ def reject(path: Path, image: Path | None, rejection: Rejection, catalog: Catalo
     except OSError as error:
         raise CatalogError(f"both files are saved in {folder}, but not all the old ones could "
                         f"be removed: {error}") from error
-    return Rejected(folder, kept)
+    return Rejected(folder, kept, original)
 
 
 def _folder(root: Path, catalog: Catalog, path: Path, image: Path, content: bytes) -> Path:
@@ -139,15 +145,22 @@ def _add_section(sidecar: bytes, section: str) -> bytes:
     return sidecar + gap + section.encode().replace(b"\n", newline)
 
 
-def _save(rejected: Path, destination: Path, files: dict[str, bytes]) -> None:
-    """Write and check the files in a temporary folder, then give it its final name."""
+def _save(root: Path, destination: Path, image: Path, images: Images,
+          files: dict[str, bytes]) -> Path | None:
+    """Store the image as image.<ext>, and write and check the files, in a temporary
+    folder, then give it its final name. Returns where the image's original was kept, if
+    the settings converted it."""
+    rejected = root / REJECTED
     rejected.mkdir(exist_ok=True)
     ignore = rejected / ".gitignore"
     if not ignore.exists():
         ignore.write_text("# Rejected images stay out of Git.\n*\n", encoding="utf-8")
     temporary = rejected / f"tmp-{uuid.uuid4().hex[:8]}"
     temporary.mkdir()
+    stored = None
     try:
+        stored = store(image, temporary / f"image{image.suffix.lower()}", root, images,
+                       moved_to=destination)
         for name, content in files.items():
             file = temporary / name
             file.write_bytes(content)
@@ -157,4 +170,7 @@ def _save(rejected: Path, destination: Path, files: dict[str, bytes]) -> None:
         temporary.rename(destination)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
+        if stored is not None and stored.original is not None:
+            stored.original.unlink(missing_ok=True)
         raise
+    return stored.original

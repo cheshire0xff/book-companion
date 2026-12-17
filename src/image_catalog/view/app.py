@@ -9,7 +9,6 @@ page and survives restarts. A favorite.txt is the only file the viewer ever chan
 
 from __future__ import annotations
 
-import mimetypes
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -30,6 +29,7 @@ from image_catalog.view.web import (
     redirect,
     set_cookie,
 )
+from image_making import IMAGE_TYPES
 
 COOKIE_MAX_AGE = 10 * 365 * 24 * 3600
 
@@ -125,5 +125,7 @@ def bind[**P](render: Callable[P, Page | Response], *args: P.args,
 
 
 def file_response(path: Path) -> Response:
-    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    """An image, with an explicit type: on Windows, mimetypes reads the registry, which
+    can be wrong."""
+    content_type = IMAGE_TYPES.get(path.suffix.lower(), "application/octet-stream")
     return Response(200, path.read_bytes(), content_type)

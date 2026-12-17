@@ -19,6 +19,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from image_making.references import needs_png, png_copy
+
 CHATGPT_LOGIN = "Logged in using ChatGPT"
 API_KEY_VARIABLES = {"OPENAI_API_KEY", "CODEX_API_KEY"}
 LOGIN_TIMEOUT_SECONDS = 30
@@ -163,16 +165,20 @@ def read_thread_id(events: str) -> UUID:
 def run_codex(codex: Path, prompt: str, references: list[Path]) -> Run:
     """Run Codex once, in an empty folder except for copies of the reference images.
 
-    The copies keep the original file names and folders out of the request.
+    The copies keep the original file names and folders out of the request. An AVIF
+    reference is copied as a PNG, since whether Codex takes AVIF is untested.
     """
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
         copies = [
-            folder / f"reference-{number}{path.suffix}"
+            folder / f"reference-{number}{'.png' if needs_png(path) else path.suffix}"
             for number, path in enumerate(references, start=1)
         ]
         for source, copy in zip(references, copies, strict=True):
-            shutil.copyfile(source, copy)
+            if needs_png(source):
+                png_copy(source, copy)
+            else:
+                shutil.copyfile(source, copy)
         last_message = folder / "last-message.txt"
         result = subprocess.run(
             codex_command(codex, folder, last_message, copies),

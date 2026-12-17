@@ -16,11 +16,11 @@ import base64
 import binascii
 import filecmp
 import json
-import mimetypes
 import re
 import secrets
 import shutil
 import sys
+import tempfile
 import threading
 import webbrowser
 from collections.abc import Iterator
@@ -32,7 +32,8 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import unquote
 
-from image_making import IMAGE_SUFFIXES
+from image_making import IMAGE_SUFFIXES, IMAGE_TYPES
+from image_making.references import given_as
 
 PAGE = Path(__file__).with_name("manual.html")
 TIMEOUT_MINUTES = 120
@@ -80,10 +81,12 @@ def image_suffix(data: bytes) -> str:
     """The extension for an image's bytes; anything else isn't accepted."""
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+        return ".avif"
     for signature, suffix in SIGNATURES.items():
         if data.startswith(signature):
             return suffix
-    raise ManualError("that isn't a PNG, JPEG, WebP or GIF image")
+    raise ManualError("that isn't a PNG, JPEG, WebP, AVIF or GIF image")
 
 
 def taken(output: Path) -> Path | None:
@@ -278,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(value).encode(), "application/json")
 
     def _file(self, path: Path) -> None:
-        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        content_type = IMAGE_TYPES.get(path.suffix.lower(), "application/octet-stream")
         self._send(HTTPStatus.OK, path.read_bytes(), content_type)
 
     def do_GET(self) -> None:  # noqa: N802
@@ -411,7 +414,12 @@ def make(
         check_references(references)
         if not PAGE.is_file():
             raise ManualError(f"the page is missing: {PAGE}")
-        saved = run(Session(prompt, output, references, skip), timeout_minutes, open_browser)
+        # The page shows the folder of the references, for generators that need a file:
+        # an AVIF one is shown as a PNG copy, in a folder of its own outside the library.
+        with tempfile.TemporaryDirectory(prefix="references-",
+                                         ignore_cleanup_errors=True) as folder:
+            given = given_as(references, Path(folder))
+            saved = run(Session(prompt, output, given, skip), timeout_minutes, open_browser)
     except KeyboardInterrupt:
         print("No image saved: stopped", file=sys.stderr)
         return 1
@@ -431,7 +439,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         required=True,
         help="the new file to save the image to; its extension changes to match the image "
-        "(.png, .jpg, .webp or .gif)",
+        "(.png, .jpg, .webp, .avif or .gif)",
     )
     parser.add_argument(
         "--reference",
@@ -439,7 +447,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         help="a picture to show with the prompt, which must say how to use it; repeat for "
-        "more, in the order the prompt mentions them",
+        "more, in the order the prompt mentions them; an AVIF one is shown as a PNG copy",
     )
     parser.add_argument(
         "--skip",

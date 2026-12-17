@@ -140,6 +140,11 @@ the image from _incoming/images/. It never overwrites a file, and doesn't
 change the sidecar. The sidecar must pass book-library sidecar check and have
 no imported image yet.
 
+If the library's library.toml says format = "avif" under [images], a PNG is
+stored as AVIF instead, after checking that the AVIF looks like it, and the PNG
+is kept in _originals/ under the same path; it prints Original: with where.
+_originals/ has its own .gitignore, so the originals stay out of Git.
+
 exit status: 0 if it was imported, 2 if not.
 """
 
@@ -156,7 +161,9 @@ the image is removed from _incoming/images/, and no file is overwritten.
 
 The sidecar is moved too, unless it has an imported image, other takes are
 still waiting under its name, or --keep-sidecar is given. _rejected/ has its
-own .gitignore, so its images stay out of Git.
+own .gitignore, so its images stay out of Git. The image is stored as for
+book-library sidecar import, so with format = "avif" its PNG is kept in
+_originals/_rejected/.
 
 exit status: 0 if it was saved and removed, 2 if not.
 """
@@ -327,9 +334,13 @@ def run_sidecar(args: argparse.Namespace) -> int:
             rejected = reject(args.sidecar, args.image, rejection, LIBRARY)
             print(f"Saved: {_shown(rejected.folder)}")
             print(f"Sidecar: {'also kept in pics/' if rejected.sidecar_kept else 'moved'}")
+            if rejected.original is not None:
+                print(f"Original: {_shown(rejected.original)}")
         else:
             imported = import_image(args.sidecar, LIBRARY, args.image)
             print(f"Imported: {_shown(imported.image)}")
+            if imported.original is not None:
+                print(f"Original: {_shown(imported.original)}")
             if imported.other_takes:
                 takes = ", ".join(_shown(take) for take in imported.other_takes)
                 print(f"Other takes still waiting: {takes}")
