@@ -15,15 +15,17 @@ from urllib.parse import quote, urlencode
 
 import pytest
 
-from book_companion.library import rejects
-from book_companion.library.rejects import Rejection
-from book_companion.view import cli, pages
+from book_companion.core.sidecar import LIBRARY
+from book_companion.view import cli
 from book_companion.view.app import PALETTE_COOKIE, App
 from book_companion.view.cli import main
-from book_companion.view.layout import PALETTE_PATH
-from book_companion.view.server import _origins, make_server
-from book_companion.view.themes import DEFAULT_PALETTE, PALETTES
-from book_companion.view.web import Request, Response
+from image_catalog import rejects
+from image_catalog.rejects import Rejection
+from image_catalog.view.layout import PALETTE_PATH
+from image_catalog.view.parts import FAVORITE_PATH
+from image_catalog.view.server import _origins, make_server
+from image_catalog.view.themes import DEFAULT_PALETTE, PALETTES
+from image_catalog.view.web import Request, Response
 
 PNG = b"\x89PNG\r\n\x1a\nfake png"
 SERIES = "/books/jane-doe/night-saga/"
@@ -163,7 +165,7 @@ def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
     assert page(library, MIRA).count("☆ Make favorite") == 2
 
     def choose(image: str, choice: str) -> None:
-        response = post(library, pages.FAVORITE_PATH, {"image": image, "favorite": choice})
+        response = post(library, FAVORITE_PATH, {"image": image, "favorite": choice})
         assert (response.status, response.header("Location")) == (303, MIRA)
 
     for image, name in ((v01, "mira-portrait-v01.png"), (zoe, "zoë & co.png")):
@@ -189,7 +191,7 @@ def test_unreadable_favorite_is_ignored_and_can_be_replaced(library: Path,
     for url in ("/", SERIES, MIRA, f"{MIRA}pics/mira-portrait-v01.png"):
         get(library, url)
     assert "★ Favorite" not in page(library, MIRA)
-    assert post(library, pages.FAVORITE_PATH, FAVORITE_FORM).status == 303
+    assert post(library, FAVORITE_PATH, FAVORITE_FORM).status == 303
     assert favorite.read_text(encoding="utf-8") == "mira-portrait-v01.png\n"
     assert "★ Favorite" in page(library, MIRA)
 
@@ -197,7 +199,7 @@ def test_unreadable_favorite_is_ignored_and_can_be_replaced(library: Path,
 def test_favorite_can_change_while_other_requests_run(library: Path) -> None:
     app = App(library)  # shared, like on the server
     add, remove = (
-        Request.parse("POST", pages.FAVORITE_PATH,
+        Request.parse("POST", FAVORITE_PATH,
                       body=urlencode({**FAVORITE_FORM, "favorite": choice}).encode())
         for choice in ("yes", "no"))
     view = Request.parse("GET", MIRA)
@@ -219,7 +221,7 @@ def test_favorite_can_change_while_other_requests_run(library: Path) -> None:
     {"image": f"{MIRA}pics/../pics/mira-portrait-v01.png", "favorite": "yes"},
 ])
 def test_only_images_the_scan_found_can_be_favorites(library: Path, form: dict[str, str]) -> None:
-    assert post(library, pages.FAVORITE_PATH, form).status == 400
+    assert post(library, FAVORITE_PATH, form).status == 400
     assert not list(library.rglob("favorite.txt"))
 
 
@@ -313,7 +315,8 @@ def reject(library: Path, monkeypatch: pytest.MonkeyPatch, rejection: Rejection)
     image.parent.mkdir(parents=True)
     image.write_bytes(REJECTED_PNG)
     pics = Path("books", "jane-doe", "night-saga", "characters", "mira-vale", "pics")
-    folder = rejects.reject(pics / "mira-portrait-v02.prompt.md", image, rejection).folder
+    folder = rejects.reject(pics / "mira-portrait-v02.prompt.md", image, rejection,
+                            LIBRARY).folder
     return f"/{folder.relative_to(library).as_posix()}/"
 
 
@@ -550,7 +553,7 @@ def test_server_accepts_its_own_forms(server: ThreadingHTTPServer, library: Path
     reply = send_form(server, PALETTE_PATH, {"palette": "graphite", "next": "/"}, origin)
     assert reply.status == 303
     assert (reply.getheader("Set-Cookie") or "").startswith(f"{PALETTE_COOKIE}=graphite;")
-    assert send_form(server, pages.FAVORITE_PATH, FAVORITE_FORM, origin).status == 303
+    assert send_form(server, FAVORITE_PATH, FAVORITE_FORM, origin).status == 303
     assert len(list(library.rglob("favorite.txt"))) == 1
 
 
@@ -559,7 +562,7 @@ def test_server_accepts_its_own_forms(server: ThreadingHTTPServer, library: Path
     "http://127.0.0.1", "https://127.0.0.1:PORT"])
 def test_server_refuses_forms_from_other_sites(server: ThreadingHTTPServer, library: Path,
                                                origin: str | None) -> None:
-    assert send_form(server, pages.FAVORITE_PATH, FAVORITE_FORM, origin).status == 403
+    assert send_form(server, FAVORITE_PATH, FAVORITE_FORM, origin).status == 403
     assert not list(library.rglob("favorite.txt"))
 
 

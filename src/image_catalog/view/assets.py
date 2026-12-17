@@ -32,7 +32,7 @@ def load(path: str) -> tuple[bytes, str] | None:
     content_type = CONTENT_TYPES.get(PurePosixPath(name).suffix)
     if content_type is None:
         return None
-    for entry in files("book_companion.view").joinpath("static").iterdir():
+    for entry in files("image_catalog.view").joinpath("static").iterdir():
         if entry.name == name and entry.is_file():
             return entry.read_bytes(), content_type
     return None

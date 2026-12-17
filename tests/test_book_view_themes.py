@@ -7,7 +7,7 @@ from dataclasses import fields
 
 import pytest
 
-from book_companion.view.themes import (
+from image_catalog.view.themes import (
     DEFAULT_PALETTE,
     PALETTES,
     Colors,

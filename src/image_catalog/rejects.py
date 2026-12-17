@@ -1,13 +1,13 @@
-"""book-library sidecar reject: keep a rejected image and its sidecar in _rejected/.
+"""sidecar reject: keep a rejected image and its sidecar in _rejected/.
 
 Rejected images help improve the prompts and skills, so they are kept, not deleted. Each
-gets its own folder, _rejected/<the entity's path in books/>/<name>-<code>/, holding the
-image as image.<ext> and a copy of the sidecar as prompt.md, with a "## Rejection" section
-added at its end. The code comes from the image, so a reused version number can't clash
-and the same image can't be saved twice. Both copies are written and checked before
-anything is removed, and no file is overwritten. The sidecar also stays in pics/ while
-another image needs it. _rejected/ has its own .gitignore, so its images stay out of Git;
-book-view shows them.
+gets its own folder, _rejected/<the folder's path in the content folder>/<name>-<code>/,
+holding the image as image.<ext> and a copy of the sidecar as prompt.md, with a
+"## Rejection" section added at its end. The code comes from the image, so a reused
+version number can't clash and the same image can't be saved twice. Both copies are
+written and checked before anything is removed, and no file is overwritten. The sidecar
+also stays in pics/ while another image needs it. Unless _rejected/ already has a
+.gitignore, it gets one that keeps its images out of Git; the viewer shows them.
 """
 
 from __future__ import annotations
@@ -20,13 +20,23 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from book_companion.core.errors import BookError
-from book_companion.core.layout import BOOKS, PROMPT_SUFFIX, REJECTED, REJECTED_PROMPT
-from book_companion.library.sidecars import imported_image, located, named_after, pick_image
+from image_catalog.catalog import Catalog
+from image_catalog.errors import CatalogError
+from image_catalog.layout import PROMPT_SUFFIX, REJECTED, REJECTED_PROMPT
+from image_catalog.sidecars import imported_image, located, named_after, pick_image
+
+
+def _checkout(start: Path) -> Path | None:
+    """The nearest folder above `start` with a cheshire-skills checkout's plugins/ and
+    pyproject.toml."""
+    return next((folder for folder in start.parents
+                 if (folder / "plugins").is_dir() and (folder / "pyproject.toml").is_file()),
+                None)
+
 
 # The cheshire-skills checkout this package runs from, if it runs from one (an editable
 # install). Its plugins/ holds the skills whose version a rejection records.
-CHECKOUT = Path(__file__).resolve().parents[3]
+CHECKOUT = _checkout(Path(__file__).resolve())
 
 
 @dataclass(frozen=True)
@@ -44,15 +54,15 @@ class Rejected:
     sidecar_kept: bool  # the sidecar is also still in pics/
 
 
-def reject(path: Path, image: Path | None, rejection: Rejection) -> Rejected:
+def reject(path: Path, image: Path | None, rejection: Rejection, catalog: Catalog) -> Rejected:
     """Save the image and its sidecar in _rejected/, then remove them, unless the sidecar
     must stay. Without `image`, it is the one image waiting under the sidecar's name."""
-    path, root = located(path)
-    image, other_takes = pick_image(root, path, image)
+    path, root = located(path, catalog)
+    image, other_takes = pick_image(root, path, image, catalog)
     sidecar_content, image_content = path.read_bytes(), image.read_bytes()
-    folder = _folder(root, path, image, image_content)
+    folder = _folder(root, catalog, path, image, image_content)
     if folder.exists():
-        raise BookError(f"this image was already saved in {folder}; check it first.")
+        raise CatalogError(f"this image was already saved in {folder}; check it first.")
 
     kept = rejection.keep_sidecar or bool(other_takes) or imported_image(path) is not None
     section = _section(image, path, rejection, kept)
@@ -65,14 +75,15 @@ def reject(path: Path, image: Path | None, rejection: Rejection) -> Rejected:
         if not kept:
             path.unlink()
     except OSError as error:
-        raise BookError(f"both files are saved in {folder}, but not all the old ones could "
+        raise CatalogError(f"both files are saved in {folder}, but not all the old ones could "
                         f"be removed: {error}") from error
     return Rejected(folder, kept)
 
 
-def _folder(root: Path, path: Path, image: Path, content: bytes) -> Path:
-    """The image's folder: the entity's own path, then the image's name and a code."""
-    entity = path.parent.parent.relative_to(root / BOOKS)
+def _folder(root: Path, catalog: Catalog, path: Path, image: Path, content: bytes) -> Path:
+    """The image's folder: the path of the sidecar's folder in the content folder, then
+    the image's name and a code."""
+    entity = path.parent.parent.relative_to(root / catalog.content)
     base = path.name.removesuffix(PROMPT_SUFFIX)
     name = image.stem if named_after(image, base) else base
     code = hashlib.sha256(content).hexdigest()[:8]
@@ -83,14 +94,18 @@ def skill_version() -> str:
     """The Git commit of the skills, and whether they have uncommitted changes; unknown
     unless this package runs from a cheshire-skills checkout."""
 
+    if CHECKOUT is None:
+        return "unknown"
+    checkout = CHECKOUT
+
     def git(*arguments: str) -> str:
-        result = subprocess.run(["git", "-C", str(CHECKOUT), *arguments], capture_output=True,
+        result = subprocess.run(["git", "-C", str(checkout), *arguments], capture_output=True,
                                 encoding="utf-8", errors="replace", check=True)
         return result.stdout.strip()
 
     try:
         # An installed copy might be inside some other repository, whose commit says nothing.
-        if Path(git("rev-parse", "--show-toplevel")).resolve() != CHECKOUT:
+        if Path(git("rev-parse", "--show-toplevel")).resolve() != checkout:
             return "unknown"
         commit = git("rev-parse", "--short", "HEAD")
         changed = git("status", "--porcelain", "--", "plugins")
@@ -100,7 +115,7 @@ def skill_version() -> str:
 
 
 def _section(image: Path, path: Path, rejection: Rejection, kept: bool) -> str:
-    """The section added to the saved copy of the sidecar. book-view shows its fields."""
+    """The section added to the saved copy of the sidecar. The viewer shows its fields."""
 
     def one_line(text: str | None, default: str) -> str:
         return " ".join((text or "").split()) or default
@@ -137,7 +152,7 @@ def _save(rejected: Path, destination: Path, files: dict[str, bytes]) -> None:
             file = temporary / name
             file.write_bytes(content)
             if file.read_bytes() != content:
-                raise BookError(f"the copy in {file} isn't the same.")
+                raise CatalogError(f"the copy in {file} isn't the same.")
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary.rename(destination)
     except BaseException:

@@ -1,4 +1,4 @@
-"""Color palettes for book-view.
+"""Color palettes for the viewer.
 
 The stylesheet (static/style.css) uses only the CSS custom properties named by
 `Colors`; a palette supplies their values for light and dark mode, and the

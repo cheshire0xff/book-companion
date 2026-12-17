@@ -10,10 +10,11 @@ from pathlib import Path
 import pytest
 
 from book_companion.core.errors import BookError
-from book_companion.library import rejects
+from book_companion.core.sidecar import LIBRARY
 from book_companion.library.cli import main
-from book_companion.library.rejects import Rejected, Rejection, reject
 from helpers import Capture
+from image_catalog import rejects
+from image_catalog.rejects import Rejected, Rejection
 
 SIDECAR = (
     "# Image prompt\n\n- Entity: Nell\n\n"
@@ -21,6 +22,11 @@ SIDECAR = (
 )
 ENTITY = Path("author", "series", "characters", "nell")
 INCOMING = Path("_incoming", "images")
+
+
+def reject(path: Path, image: Path | None, rejection: Rejection) -> Rejected:
+    """What book-library sidecar reject does with a sidecar of the library."""
+    return rejects.reject(path, image, rejection, LIBRARY)
 
 
 @pytest.fixture

@@ -19,19 +19,13 @@ from pathlib import Path
 
 from book_companion.core.cli import FORMATTER, utf8_streams
 from book_companion.core.errors import BookError
-from book_companion.core.sidecar import Keyword
+from book_companion.core.sidecar import LIBRARY, Keyword
 from book_companion.library.check import check_library
 from book_companion.library.findings import RULES, Report, Severity, relative
-from book_companion.library.make import make
-from book_companion.library.rejects import Rejection, reject
-from book_companion.library.sidecars import (
-    NewSidecar,
-    Tool,
-    as_json,
-    check,
-    create,
-    import_image,
-)
+from book_companion.library.sidecars import NewSidecar, create
+from image_catalog.make import make
+from image_catalog.rejects import Rejection, reject
+from image_catalog.sidecars import Tool, as_json, check, import_image
 
 SEVERITY_HEADINGS = {
     Severity.ERROR: "errors: a tool or skill can't use this as it is; the exit status is then 1",
@@ -322,7 +316,7 @@ def run_sidecar(args: argparse.Namespace) -> int:
     if args.action == SidecarCommand.CHECK:
         return _check_sidecars(args)
     if args.action == SidecarCommand.MAKE:
-        return make(args.sidecar, args.tool)
+        return make(args.sidecar, LIBRARY, args.tool)
     try:
         if args.action == SidecarCommand.NEW:
             details = NewSidecar(args.title, args.depicts, args.prompt_model, args.in_set,
@@ -330,11 +324,11 @@ def run_sidecar(args: argparse.Namespace) -> int:
             print(_shown(create(args.entity, args.name, details)))
         elif args.action == SidecarCommand.REJECT:
             rejection = Rejection(args.reason, args.note, args.keep_sidecar)
-            rejected = reject(args.sidecar, args.image, rejection)
+            rejected = reject(args.sidecar, args.image, rejection, LIBRARY)
             print(f"Saved: {_shown(rejected.folder)}")
             print(f"Sidecar: {'also kept in pics/' if rejected.sidecar_kept else 'moved'}")
         else:
-            imported = import_image(args.sidecar, args.image)
+            imported = import_image(args.sidecar, LIBRARY, args.image)
             print(f"Imported: {_shown(imported.image)}")
             if imported.other_takes:
                 takes = ", ".join(_shown(take) for take in imported.other_takes)
@@ -346,9 +340,9 @@ def run_sidecar(args: argparse.Namespace) -> int:
 
 
 def _check_sidecars(args: argparse.Namespace) -> int:
-    results = [check(path, args.tool) for path in args.sidecars]
+    results = [check(path, LIBRARY, args.tool) for path in args.sidecars]
     if args.json:
-        print(json.dumps([as_json(result) for result in results], indent=2))
+        print(json.dumps([as_json(result, LIBRARY) for result in results], indent=2))
     else:
         for result in results:
             if result.problems:

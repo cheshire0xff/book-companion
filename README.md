@@ -167,7 +167,7 @@ To see rejected images too, run `book-view --rejected`. This adds a "Rejected im
 
 Pages are rendered from the files on every request, so reload after adding an image or editing a note. Memory notes and reviews of books past your recorded progress stay behind a "⚠ Spoilers … Show anyway" box until you open it. The viewer never shows a book's text (`book.txt`, `book-html/`, `source.epub`) or anything outside the library. Use `--port N` if 8765 is taken, and `--no-browser` to only print the address.
 
-The "Palette" menu at the top right switches the color palette: Forest & Moss (the default), Midnight & Gold, Parchment & Oxblood, Graphite & Indigo, Velvet Plum or Leather. Your browser remembers the choice in a cookie; light or dark follows your system setting. Palettes are defined in `src/book_companion/view/themes.py`; adding one there adds it to the picker, and the tests check that its text stays readable.
+The "Palette" menu at the top right switches the color palette: Forest & Moss (the default), Midnight & Gold, Parchment & Oxblood, Graphite & Indigo, Velvet Plum or Leather. Your browser remembers the choice in a cookie; light or dark follows your system setting. Palettes are defined in `src/image_catalog/view/themes.py`; adding one there adds it to the picker, and the tests check that its text stays readable.
 
 ## Check the library
 
@@ -208,12 +208,14 @@ cheshire-skills/
 ├── src/
 │   ├── image_making/           # the image-tools command: codex (makes an image with Codex), manual and
 │   │                           # manual.html (the page for an image you make) and sheet (the numbered overview)
+│   ├── image_catalog/          # what image catalogues share: prompt sidecars; sidecar check, make, import and
+│   │                           # reject; and view/, the viewer's shell (server, page frame, palettes, image parts)
 │   └── book_companion/
-│       ├── core/               # library layout, book structure, reading progress, spoiler boundary, prompt sidecars
+│       ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
 │       ├── search/             # the book-search command
 │       ├── convert/            # the book-convert command
-│       ├── library/            # the book-library command (the library check; sidecar new, check, make, import and reject)
-│       └── view/               # the book-view command (local notes and image viewer)
+│       ├── library/            # the book-library command (the library check, sidecar new, and the other sidecar commands)
+│       └── view/               # the book-view command (local notes and image viewer: the library's scan, pages and routes)
 └── tests/
 ```
 
@@ -234,7 +236,7 @@ The detailed agent workflows are in the `SKILL.md` files under each plugin's `sk
 
 Run `uv sync` in this repository. Before committing, run `uv run ruff check`, `uv run mypy` (strict, with the pydantic plugin) and `uv run pytest`.
 
-The package has a module per plugin. `image_making` never imports the others (a test checks this), so it could become a package of its own; they may import it. A plugin gets a package of its own only if it brings heavy dependencies.
+The package has a module per plugin, and `image_catalog`, which the image catalogues share. `image_making` never imports the others, so it could become a package of its own; `image_catalog` imports only `image_making`; and a catalogue never imports another (a test checks all three). A catalogue describes itself to `image_catalog` with a `Catalog` (its words, its content folder and its sidecar template), so the shared code never asks which catalogue it serves. A plugin gets a package of its own only if it brings heavy dependencies.
 
 To use your working copy, install the package in editable mode, and add the working copy as a local marketplace. In a terminal:
 

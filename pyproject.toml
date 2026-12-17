@@ -30,7 +30,7 @@ requires = ["uv_build>=0.11.6,<0.12"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["book_companion", "image_making"]
+module-name = ["book_companion", "image_catalog", "image_making"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

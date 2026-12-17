@@ -8,9 +8,9 @@ library. Memory notes for books past the recorded reading
 progress are hidden behind a click-through spoiler warning. The only file it changes
 is an entity's favorite.txt, when the user chooses a favorite image.
 
-Modules: scan (what the library holds), pages and layout (HTML), themes (color
-palettes), assets (static files), app (routing), web (request and response
-types), server (http.server adapter), and this command line.
+Modules: scan (what the library holds), pages (HTML), app (routing), and this
+command line. The viewer's shell (the server, the frame of every page, palettes,
+static files, and the parts of pages about images) is image_catalog.view.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 from book_companion.core.cli import utf8_streams
 from book_companion.core.errors import BookError
 from book_companion.view.app import App
-from book_companion.view.server import HOST, make_server
+from image_catalog.view.server import HOST, make_server
 
 DEFAULT_PORT = 8765
 
