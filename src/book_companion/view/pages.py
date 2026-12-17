@@ -1,7 +1,8 @@
-"""The content of each book-view page, as a `Page` for layout.py to frame.
+"""The content of each book-view page, as a `Page` for image_catalog's layout to frame.
 
 Every value from the library is HTML-escaped here, and Markdown is rendered with
-raw HTML disabled, so a note can never inject markup or scripts.
+raw HTML disabled, so a note can never inject markup or scripts. Images, prompts and
+favorites are rendered as in every catalogue (image_catalog.view.parts).
 """
 
 from __future__ import annotations
@@ -11,26 +12,23 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
-from markdown_it import MarkdownIt
-
 from book_companion.core.layout import PROGRESS_FILE
 from book_companion.core.progress import Status
-from book_companion.view.layout import Crumb, Page
 from book_companion.view.scan import (
     Entity,
-    Image,
     Library,
     RejectedEntity,
     RejectedSeries,
     Series,
     Volume,
-    fields,
     is_spoiler,
-    link_path,
-    slug_title,
 )
-
-_MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
+from image_catalog.view import parts
+from image_catalog.view.layout import Crumb, Page
+from image_catalog.view.parts import count as _count
+from image_catalog.view.parts import render_markdown
+from image_catalog.view.scan import read_text as _read
+from image_catalog.view.scan import slug_title
 
 NOTE_LABELS = {
     "metadata.md": "Metadata",
@@ -43,20 +41,6 @@ NOTE_LABELS = {
 
 HOME = Crumb("Library", "/")
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
-FAVORITE_PATH = "/favorite"  # the favorite buttons post here (fields: image, favorite)
-
-# What book-library sidecar reject adds to the end of a rejected image's sidecar
-REJECTION = "\n## Rejection\n"
-REJECTION_LABELS = {  # its fields that the page shows, and what it calls them
-    "reason given by the user": "Your reason",
-    "noticed by the agent": "Agent's notes",
-    "skill version when rejected (the prompt may be older)": "Skill version when rejected",
-}
-
-
-def render_markdown(text: str) -> str:
-    html: str = _MARKDOWN.render(text)  # typed Any: the renderer is pluggable
-    return html
 
 
 def describe_progress(series: Series) -> str:
@@ -118,32 +102,9 @@ def entity_page(library: Library, series: Series, entity: Entity) -> Page:
     category = slug_title(entity.category)
     out = [f"<h1>{escape(entity.name)}</h1>",
            f'<p class="byline">{escape(category.rstrip("s"))} · {escape(series.title)}</p>',
-           _rejected_link(library, entity)]
-    figures = []
-    for image in entity.images:
-        prompt = ""
-        if image.prompt is not None:
-            prompt = (f'<details class="prompt"><summary>Prompt</summary>'
-                      f'<div class="prose">{render_markdown(_read(image.prompt))}</div></details>')
-        href = _href(library, image.path)
-        figures.append(f'<figure><a href="{href}"><img src="{href}" alt="{escape(entity.name)}">'
-                       f"</a><figcaption>{escape(image.path.name)}</figcaption>"
-                       f"{_favorite_button(library, entity, image)}{prompt}</figure>")
-    if entity.description is not None:
-        text = _without_title(_read(entity.description))
-        description = f'<div class="prose">{render_markdown(text)}</div>'
-    else:
-        description = '<p class="muted">No description yet.</p>'
-    if figures:
-        out.append(f'<div class="entity has-images"><div class="gallery">{"".join(figures)}</div>'
-                   f"<div>{description}</div></div>")
-    else:
-        out.append(f'<div class="entity">{description}</div>')
-    if entity.pending:
-        out.append("<h2>Prompts waiting for an image</h2>")
-        for path in entity.pending:
-            out.append(f'<details class="prompt"><summary>{escape(path.name)}</summary>'
-                       f'<div class="prose">{render_markdown(_read(path))}</div></details>')
+           _rejected_link(library, entity),
+           parts.images_and_description(library.root, entity.name, entity.images,
+                                        entity.favorite, entity.description, entity.pending)]
     series_url = _url(library, series.path, directory=True)
     crumbs = (HOME, Crumb(series.title, series_url),
               Crumb(category, f"{series_url}#{quote(entity.category)}"), Crumb(entity.name))
@@ -164,7 +125,8 @@ def rejected_series_page(library: Library, rejected: RejectedSeries) -> Page:
 def rejected_entity_page(library: Library, rejected: RejectedSeries,
                          entity: RejectedEntity) -> Page:
     category = slug_title(entity.category)
-    figures = "".join(_rejected_figure(library, entity, image) for image in entity.images)
+    figures = "".join(parts.rejected_figure(library.root, image, entity.name)
+                      for image in entity.images)
     body = (f"<h1>{escape(entity.name)}</h1>"
             f'<p class="byline">Rejected images · {escape(category.rstrip("s"))} · '
             f"{escape(rejected.title)}</p>{_library_link(library, entity.entity)}"
@@ -257,18 +219,6 @@ def _category(library: Library, name: str,
             f'<div class="grid">{"".join(cards)}</div>')
 
 
-def _favorite_button(library: Library, entity: Entity, image: Image) -> str:
-    """Makes the image the favorite, or removes it as the favorite if it already is."""
-    if image.path.name == entity.favorite:
-        button = ('<button name="favorite" value="no" title="Remove as favorite">'
-                  "★ Favorite</button>")
-    else:
-        button = '<button name="favorite" value="yes">☆ Make favorite</button>'
-    return (f'<form class="favorite" method="post" action="{FAVORITE_PATH}">'
-            f'<input type="hidden" name="image" '
-            f'value="{escape(link_path(library.root, image.path))}">{button}</form>')
-
-
 def _rejected_section(library: Library) -> str:
     """The home page's section of rejected images, if the viewer shows them."""
     if library.rejected is None:
@@ -302,25 +252,6 @@ def _library_link(library: Library, kept: Series | Entity | None) -> str:
     return f'<p><a class="pill" href="{href}">View in library</a></p>'
 
 
-def _rejected_figure(library: Library, entity: RejectedEntity, image: Image) -> str:
-    href = _href(library, image.path)
-    caption, details = escape(image.path.parent.name), ""
-    if image.prompt is not None:
-        prompt, marker, section = _read(image.prompt).rpartition(REJECTION)
-        if not marker:  # no Rejection section, so it's all prompt
-            prompt, section = section, ""
-        values = fields(section.splitlines())
-        if date := values.get("rejected"):
-            caption += f" · rejected {escape(date)}"
-        rows = "".join(f"<dt>{escape(label)}</dt><dd>{escape(values[key])}</dd>"
-                       for key, label in REJECTION_LABELS.items() if key in values)
-        details = ((f"<dl>{rows}</dl>" if rows else "")
-                   + f'<details class="prompt"><summary>Prompt</summary>'
-                     f'<div class="prose">{render_markdown(prompt)}</div></details>')
-    return (f'<figure><a href="{href}"><img src="{href}" alt="{escape(entity.name)}" '
-            f'loading="lazy"></a><figcaption>{caption}</figcaption>{details}</figure>')
-
-
 def _progress_notes(series: Series) -> str:
     """The free-form notes below the front matter of reading-progress.md."""
     lines = _read(series.path / PROGRESS_FILE).splitlines()
@@ -335,10 +266,7 @@ def _progress_notes(series: Series) -> str:
 
 
 def _thumb(library: Library, entity: Entity | RejectedEntity, css: str = "thumb") -> str:
-    if not entity.images:
-        return f'<div class="{css} empty" aria-hidden="true">{escape(entity.name[:1])}</div>'
-    return (f'<img class="{css}" src="{_href(library, entity.images[0].path)}" '
-            f'alt="{escape(entity.name)}" loading="lazy">')
+    return parts.thumb(library.root, entity.images, entity.name, css)
 
 
 def _volume_label(series: Series, volume: Volume) -> str:
@@ -347,27 +275,10 @@ def _volume_label(series: Series, volume: Volume) -> str:
     return f"Volume {volume.number}: {volume.title}"
 
 
-def _without_title(text: str) -> str:
-    """Drop the '# Name' line a description starts with; the page shows it as its title."""
-    lines = text.splitlines()
-    first = next((i for i, line in enumerate(lines) if line.strip()), None)
-    if first is not None and lines[first].startswith("# "):
-        del lines[first]
-    return "\n".join(lines)
-
-
-def _count(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig")
-
-
 def _url(library: Library, path: Path, directory: bool = False) -> str:
     """The percent-encoded URL of a library file or folder."""
-    return quote(link_path(library.root, path, directory))
+    return parts.url(library.root, path, directory)
 
 
 def _href(library: Library, path: Path, directory: bool = False) -> str:
-    return escape(_url(library, path, directory))
+    return parts.href(library.root, path, directory)

@@ -7,11 +7,13 @@ import pytest
 
 from book_companion.core import sidecar
 from book_companion.core.errors import BookError
-from book_companion.library import make, sidecars
+from book_companion.core.sidecar import LIBRARY
 from book_companion.library.cli import main
-from book_companion.library.sidecars import Tool
 from helpers import make_library, write
 from helpers import sidecar as sidecar_text
+from image_catalog import make as shared_make
+from image_catalog import sidecars
+from image_catalog.sidecars import Tool
 from image_making import codex, manual
 
 MIRA = Path("books/jane-doe/night-saga/characters/mira-vale/pics")
@@ -21,6 +23,15 @@ PORTRAIT = MIRA / "mira-portrait-v01.png"
 REFERENCES = f"1. `{PORTRAIT.as_posix()}`: her face\n2. `{PORTRAIT.as_posix()}`: her cloak"
 
 Made = tuple[str, Path, list[Path], re.Pattern[str] | None]
+
+
+def make(path: Path, tool: Tool = Tool.CODEX) -> int:
+    """What book-library sidecar make does with a sidecar of the library."""
+    return shared_make.make(path, LIBRARY, tool)
+
+
+def choose_output(root: Path, path: Path) -> Path:
+    return shared_make.choose_output(root, path, LIBRARY)
 
 
 @pytest.fixture
@@ -52,14 +63,14 @@ def made(monkeypatch: pytest.MonkeyPatch) -> list[Made]:
 
 
 def test_codex_gets_the_exact_prompt_and_the_pictures(library: Path, made: list[Made]) -> None:
-    assert make.make(ARMORED) == 0
+    assert make(ARMORED) == 0
     assert made == [("A woman with grey eyes.", library / "_incoming" / "images" /
                      "mira-armored-v01.png", [library / PORTRAIT], None)]
 
 
 def test_the_page_gets_the_exact_prompt_and_the_pictures_in_order(
         library: Path, made: list[Made]) -> None:
-    assert make.make(CLOAK, Tool.MANUAL) == 0
+    assert make(CLOAK, Tool.MANUAL) == 0
     [(prompt, output, references, skip)] = made
     assert prompt == "One – “two”.\n\nThree."
     assert output == library / "_incoming" / "images" / "mira-cloak-v01.png"
@@ -75,14 +86,14 @@ def test_the_page_skips_images_named_after_other_sidecars() -> None:
 def test_it_works_from_any_folder_with_a_full_path(library: Path, made: list[Made],
                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(library.parent)
-    assert make.make(library / ARMORED) == 0
+    assert make(library / ARMORED) == 0
     assert made[0][1] == library / "_incoming" / "images" / "mira-armored-v01.png"
 
 
 def test_choose_output_numbers_further_takes(library: Path) -> None:
     names = []
     for _ in range(3):
-        output = make.choose_output(library, ARMORED)
+        output = choose_output(library, ARMORED)
         output.touch()
         names.append(output.name)
     assert names == [
@@ -94,14 +105,14 @@ def test_choose_output_numbers_further_takes(library: Path) -> None:
 
 def test_choose_output_skips_a_name_used_with_another_extension(library: Path) -> None:
     (library / "_incoming" / "images" / "mira-armored-v01.jpg").touch()
-    assert make.choose_output(library, ARMORED).name == "mira-armored-v01-take2.png"
+    assert choose_output(library, ARMORED).name == "mira-armored-v01-take2.png"
 
 
 def test_choose_output_needs_the_incoming_folder(library: Path) -> None:
     (library / "_incoming" / "images" / ".gitkeep").unlink()
     (library / "_incoming" / "images").rmdir()
     with pytest.raises(BookError, match="has no _incoming/images/ folder"):
-        make.choose_output(library, ARMORED)
+        choose_output(library, ARMORED)
 
 
 # -- what the sidecar must say ------------------------------------------------
@@ -109,7 +120,7 @@ def test_choose_output_needs_the_incoming_folder(library: Path) -> None:
 
 def refused(path: Path, tool: Tool, capsys: pytest.CaptureFixture[str],
             made: list[Made]) -> str:
-    assert make.make(path, tool) == 1
+    assert make(path, tool) == 1
     assert made == []
     error = capsys.readouterr().err
     assert error.startswith("No image saved: ")

@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from html import escape
 
-from book_companion.view import assets
-from book_companion.view.themes import PALETTES, Palette
+from image_catalog.view import assets
+from image_catalog.view.themes import PALETTES, Palette
 
 PALETTE_PATH = "/palette"  # the picker posts here (fields: palette, next)
 

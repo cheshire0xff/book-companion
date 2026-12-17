@@ -3,6 +3,7 @@
 The scan reads only folder listings, the first lines of notes and the front matter
 of reading-progress.md. It never opens book.txt or book-html/, and everything the
 viewer serves is something this scan found. It looks in _rejected/ only when asked.
+What an entity's pics/ holds is found as in every catalogue (image_catalog.view.scan).
 """
 
 from __future__ import annotations
@@ -19,14 +20,10 @@ from book_companion.core.layout import (
     BOOKS,
     DESCRIPTION_FILE,
     ENTITIES,
-    FAVORITE_FILE,
-    IMAGE_SUFFIXES,
     METADATA_FILE,
     PICS,
     PROGRESS_FILE,
-    PROMPT_SUFFIX,
     REJECTED,
-    REJECTED_PROMPT,
     REVIEW_FILE,
     SERIES_NOTE,
     STANDALONE,
@@ -35,17 +32,21 @@ from book_companion.core.layout import (
     volume_number,
 )
 from book_companion.core.progress import Progress, parse_progress
+from image_catalog.view.scan import (
+    Image,
+    fields,
+    heading,
+    newest_first,
+    pics,
+    read_text,
+    rejected_image,
+    slug_title,
+)
 
 # the notes a book's page links to, in this order
 NOTE_FILES =(METADATA_FILE, REVIEW_FILE, "reference.md", "chapters.md", "chapters-condensed.md")
 SAFE_NOTES = frozenset({METADATA_FILE})  # bibliographic facts and the memory log, never a spoiler
 NOT_CATEGORIES = frozenset({VOLUMES, ENTITIES, BOOK_HTML})
-
-
-@dataclass
-class Image:
-    path: Path
-    prompt: Path | None  # the <stem>.prompt.md sidecar
 
 
 @dataclass
@@ -122,27 +123,8 @@ class Library:
     rejected: list[RejectedSeries] | None = None  # None unless the scan was asked for them
 
 
-def link_path(root: Path, path: Path, directory: bool = False) -> str:
-    """The URL path (unquoted) that shows a file or folder of the library."""
-    relative = path.relative_to(root).as_posix()
-    return f"/{relative}/" if directory else f"/{relative}"
-
-
-def slug_title(slug: str) -> str:
-    return " ".join(word.capitalize() for word in re.split(r"[-_\s]+", slug) if word)
-
-
 def is_spoiler(volume: Volume, note: Path) -> bool:
     return not volume.read and note.name not in SAFE_NOTES
-
-
-def fields(lines: Iterable[str]) -> dict[str, str]:
-    """The '- Key: value' lines, by lowercase key; the first value of a key counts."""
-    values: dict[str, str] = {}
-    for line in lines:
-        if match := re.fullmatch(r"\s*[-*]\s+([^:]+?):\s*(.+?)\s*", line):
-            values.setdefault(match.group(1).strip().lower(), match.group(2))
-    return values
 
 
 def scan(root: Path, rejected: bool = False) -> Library:
@@ -176,23 +158,13 @@ def _entity_dirs(series_dir: Path) -> Iterator[tuple[str, Path]]:
                     yield category.name, directory
 
 
-def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig")
-
-
 def _metadata(book_dir: Path) -> dict[str, str]:
     """The '- Key: value' lines of metadata.md, before its first '##' section."""
     path = book_dir / METADATA_FILE
     if not path.is_file():
         return {}
-    return fields(takewhile(lambda line: not line.startswith("## "), _read(path).splitlines()))
-
-
-def _heading(path: Path) -> str | None:
-    for line in _read(path).splitlines():
-        if match := re.fullmatch(r"#\s+(.+?)\s*#*\s*", line):
-            return match.group(1)
-    return None
+    return fields(takewhile(lambda line: not line.startswith("## "),
+                            read_text(path).splitlines()))
 
 
 def _volume(book_dir: Path, number: int | None, progress: Progress | None,
@@ -246,39 +218,12 @@ def _by_category[E: (Entity, RejectedEntity)](entities: Iterable[E]) -> dict[str
 
 def _entity(directory: Path, category: str) -> Entity | None:
     description = directory / DESCRIPTION_FILE
-    pics = directory / PICS
-    if not description.is_file() and not pics.is_dir():
+    if not description.is_file() and not (directory / PICS).is_dir():
         return None
-    files = sorted((p for p in pics.iterdir() if p.is_file()), reverse=True) \
-        if pics.is_dir() else []
-    images: list[Image] = []
-    for path in files:
-        if path.suffix.lower() in IMAGE_SUFFIXES:
-            prompt = path.with_name(path.stem + PROMPT_SUFFIX)
-            images.append(Image(path, prompt if prompt.is_file() else None))
-    images = _newest_first(images)
-    favorite = _favorite(directory)
-    images.sort(key=lambda image: image.path.name != favorite)  # the others keep their order
-    with_image = {image.prompt for image in images}
-    pending = [path for path in files
-               if path.name.endswith(PROMPT_SUFFIX) and path not in with_image]
-    name = (_heading(description) if description.is_file() else None) or slug_title(directory.name)
+    found = pics(directory)
+    name = (heading(description) if description.is_file() else None) or slug_title(directory.name)
     return Entity(directory, category, name, description if description.is_file() else None,
-                  images, favorite, pending)
-
-
-def _favorite(directory: Path) -> str | None:
-    """The filename in favorite.txt; None if the file is missing or can't be read."""
-    try:
-        return _read(directory / FAVORITE_FILE).strip()
-    except (OSError, UnicodeDecodeError):  # such as UTF-16, if it was edited by hand
-        return None
-
-
-def _newest_first(images: Iterable[Image]) -> list[Image]:
-    """The images by file date; with the same date, the last filename comes first."""
-    return sorted(images, key=lambda image: (image.path.stat().st_mtime_ns, image.path),
-                  reverse=True)
+                  found.images, found.favorite, found.pending)
 
 
 def _rejected(root: Path, found: list[Series]) -> list[RejectedSeries]:
@@ -302,22 +247,12 @@ def _rejected_entities(root: Path, series_dir: Path,
                        series: Series | None) -> Iterator[RejectedEntity]:
     known = {entity.path: entity for entity in series.entities} if series else {}
     for category, path in _entity_dirs(series_dir):
-        images = _newest_first(image for folder in subdirs(path)
-                               if (image := _rejected_image(folder)))
+        images = newest_first(image for folder in subdirs(path)
+                              if (image := rejected_image(folder)))
         if images:
             entity = known.get(_in_books(root, path))
             name = entity.name if entity else slug_title(path.name)
             yield RejectedEntity(path, category, name, entity, images)
-
-
-def _rejected_image(folder: Path) -> Image | None:
-    """The image in its own folder in _rejected/, where its sidecar has a fixed name."""
-    path = next((p for p in sorted(folder.iterdir())
-                 if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES), None)
-    if path is None:
-        return None
-    prompt = folder / REJECTED_PROMPT
-    return Image(path, prompt if prompt.is_file() else None)
 
 
 def _in_books(root: Path, path: Path) -> Path:

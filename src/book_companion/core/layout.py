@@ -1,26 +1,33 @@
 """The library's layout: the folder and file names the tools and skills agree on.
 
 plugins/book-companion/skills/book-companion/library.md describes the same layout for agents.
+The names every image catalogue shares (pics/, _incoming/, _rejected/, favorite.txt, the
+sidecars' suffix and slugs) come from image_catalog.layout.
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 from pathlib import Path
 
-from image_making import IMAGE_SUFFIXES as IMAGE_SUFFIXES  # images in pics/ and _incoming/
+from image_catalog.layout import DESCRIPTION_FILE as DESCRIPTION_FILE
+from image_catalog.layout import FAVORITE_FILE as FAVORITE_FILE
+from image_catalog.layout import IMAGE_SUFFIXES as IMAGE_SUFFIXES
+from image_catalog.layout import INCOMING as INCOMING
+from image_catalog.layout import INCOMING_IMAGES as INCOMING_IMAGES
+from image_catalog.layout import PICS as PICS
+from image_catalog.layout import PROMPT_SUFFIX as PROMPT_SUFFIX
+from image_catalog.layout import REJECTED as REJECTED
+from image_catalog.layout import REJECTED_PROMPT as REJECTED_PROMPT
+from image_catalog.layout import SLUG as SLUG
+from image_catalog.layout import slugify as slugify
+from image_catalog.layout import subdirs as subdirs
 
 BOOKS = "books"  # in the library root: books/<author>/<series>/ and books/<author>/standalone/
-INCOMING = "_incoming"  # in the library root: files waiting to be imported
-INCOMING_EPUBS = "epubs"
-INCOMING_IMAGES = "images"
-REJECTED = "_rejected"  # in the library root: rejected images, in the same folders as in books/
-REJECTED_PROMPT = "prompt.md"  # a rejected image's sidecar, in the image's own folder
+INCOMING_EPUBS = "epubs"  # in _incoming/, beside images/
 STANDALONE = "standalone"
 VOLUMES = "volumes"  # in a series: volumes/<volume>-<book-slug>/
 ENTITIES = "entities"  # in a standalone book: entities/<category>/<entity>/
-PICS = "pics"  # in an entity: images and their prompt sidecars
 
 PROGRESS_FILE = "reading-progress.md"  # one per series, or per standalone book
 SERIES_NOTE = "series.md"
@@ -30,18 +37,8 @@ BOOK_HTML = "book-html"
 METADATA_FILE = "metadata.md"
 REVIEW_FILE = "review.md"
 MEMORY_FILES = ("chapters.md", "chapters-condensed.md", "reference.md")  # finished books only
-DESCRIPTION_FILE = "description.md"
-FAVORITE_FILE = "favorite.txt"  # in an entity, optional: the filename of its favorite image
-PROMPT_SUFFIX = ".prompt.md"
 
-SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # readable, lowercase, hyphen-separated
 _VOLUME_PREFIX = re.compile(r"^(\d+)-")
-
-
-def slugify(name: str) -> str:
-    """A slug for a name: "Anaïs Mataro" becomes anais-mataro."""
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    return "-".join(re.findall(r"[a-z0-9]+", plain.lower()))
 
 
 def volume_number(path: Path) -> int | None:
@@ -60,11 +57,3 @@ def volume_dirs(series_dir: Path) -> list[Path]:
     skipped (unlike subdirs)."""
     volumes = series_dir / VOLUMES
     return sorted(path for path in volumes.iterdir() if path.is_dir()) if volumes.is_dir() else []
-
-
-def subdirs(directory: Path) -> list[Path]:
-    """The folders in a directory, sorted, leaving out hidden (.) and private (_) ones."""
-    if not directory.is_dir():
-        return []
-    return sorted(path for path in directory.iterdir()
-                  if path.is_dir() and not path.name.startswith((".", "_")))

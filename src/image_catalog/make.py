@@ -1,4 +1,4 @@
-"""book-library sidecar make: make a sidecar's image with the image-making tools.
+"""sidecar make: make a sidecar's image with the image-making tools.
 
 With codex (the default), Codex makes the image. With manual, the user makes it with any
 tool, through a page this opens in their browser; it waits until they finish there.
@@ -14,19 +14,21 @@ import sys
 from itertools import count
 from pathlib import Path
 
-from book_companion.core.errors import BookError
-from book_companion.core.layout import IMAGE_SUFFIXES, INCOMING, INCOMING_IMAGES, PROMPT_SUFFIX
-from book_companion.library.sidecars import SIDECAR_NAMED, Tool, check, located
+from image_catalog.catalog import Catalog
+from image_catalog.errors import CatalogError
+from image_catalog.layout import IMAGE_SUFFIXES, INCOMING, INCOMING_IMAGES, PROMPT_SUFFIX
+from image_catalog.sidecars import SIDECAR_NAMED, Tool, check, located
 from image_making import codex, manual
 
 
-def choose_output(root: Path, path: Path) -> Path:
+def choose_output(root: Path, path: Path, catalog: Catalog) -> Path:
     """An unused path in _incoming/images/, named after the sidecar: NAME.png, or
     NAME-take2.png and so on. A name is used if an image with any extension has it, since
     the manual page keeps the extension of the image the user brings."""
     incoming = root / INCOMING / INCOMING_IMAGES
     if not incoming.is_dir():
-        raise BookError(f"the library has no {INCOMING}/{INCOMING_IMAGES}/ folder: {incoming}")
+        raise CatalogError(f"the {catalog.name} has no {INCOMING}/{INCOMING_IMAGES}/ folder: "
+                           f"{incoming}")
     base = path.name.removesuffix(PROMPT_SUFFIX)
     names = (base if take == 1 else f"{base}-take{take}" for take in count(1))
     return next(
@@ -36,18 +38,18 @@ def choose_output(root: Path, path: Path) -> Path:
     )
 
 
-def make(path: Path, tool: Tool = Tool.CODEX) -> int:
+def make(path: Path, catalog: Catalog, tool: Tool = Tool.CODEX) -> int:
     """Make the sidecar's image with `tool`, print what happened, and return the exit
     status: 0 if the image was saved, 1 if not."""
     try:
-        path, root = located(path)
-        checked = check(path, tool)
+        path, root = located(path, catalog)
+        checked = check(path, catalog, tool)
         if checked.problems or checked.read is None or not checked.read.prompt:
             problems = [problem.text for problem in checked.problems] or ["it has no prompt."]
             listed = "\n".join(f"  - {problem}" for problem in problems)
-            raise BookError(f"{path} can't be used yet:\n{listed}")
-        output = choose_output(root, path)
-    except (BookError, OSError) as error:
+            raise CatalogError(f"{path} can't be used yet:\n{listed}")
+        output = choose_output(root, path, catalog)
+    except (CatalogError, OSError) as error:
         print(f"No image saved: {error}", file=sys.stderr)
         return 1
     prompt = checked.read.prompt

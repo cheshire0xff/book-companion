@@ -5,13 +5,20 @@ from __future__ import annotations
 import socketserver
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Protocol
 
-from book_companion.view.app import App
-from book_companion.view.web import Request, Response
+from image_catalog.view.web import Request, Response
 
 HOST = "127.0.0.1"  # this computer only
 MAX_BODY = 16 * 1024  # forms are tiny; refuse anything larger
+
+
+class Application(Protocol):
+    program: str  # the command that serves it, such as book-view, for messages
+
+    def handle(self, request: Request) -> Response: ...
+
+    def internal_error(self, request: Request, error: Exception) -> Response: ...
 
 
 class _Server(ThreadingHTTPServer):
@@ -25,7 +32,7 @@ class _Server(ThreadingHTTPServer):
         self.server_port = self.server_address[1]
 
 
-def make_server(app: App, port: int) -> ThreadingHTTPServer:
+def make_server(app: Application, port: int) -> ThreadingHTTPServer:
     """A server for the application on 127.0.0.1 (port 0 picks a free port)."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -49,10 +56,12 @@ def make_server(app: App, port: int) -> ThreadingHTTPServer:
             # hostname at this server, or to send forms. Browsers report both in headers.
             origins = _origins(server.server_port)
             if f"http://{self.headers.get('Host')}" not in origins:
-                self._send(Response(403, b"Open book-view at the address it printed"))
+                self._send(Response(403, f"Open {app.program} at the address it printed"
+                                             .encode()))
                 return
             if self.command == "POST" and self.headers.get("Origin") not in origins:
-                self._send(Response(403, b"Forms work only on book-view's own pages"))
+                self._send(Response(403, f"Forms work only on {app.program}'s own pages"
+                                             .encode()))
                 return
             request = Request.parse(self.command, self.path, self.headers.get("Cookie"), body)
             try:

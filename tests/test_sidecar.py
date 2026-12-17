@@ -12,17 +12,25 @@ import pytest
 from book_companion.core import sidecar
 from book_companion.core.errors import BookError
 from book_companion.core.progress import Progress, Status
+from book_companion.core.sidecar import LIBRARY
 from book_companion.library.check import check_library
 from book_companion.library.cli import main
 from book_companion.library.findings import Code
-from book_companion.library.sidecars import Imported, NewSidecar, create, import_image
+from book_companion.library.sidecars import NewSidecar, create
 from helpers import Capture, make_library, write
 from helpers import sidecar as sidecar_text
+from image_catalog import sidecars
+from image_catalog.sidecars import Imported
 
 MIRA = "books/jane-doe/night-saga/characters/mira-vale"
 PORTRAIT = f"{MIRA}/pics/mira-portrait-v01.png"
 PORTRAIT_SIDECAR = f"{MIRA}/pics/mira-portrait-v01.prompt.md"
 ARMORED = f"{MIRA}/pics/mira-armored-v01.prompt.md"
+
+
+def import_image(path: Path, image: Path | None = None) -> Imported:
+    """What book-library sidecar import does with a sidecar of the library."""
+    return sidecars.import_image(path, LIBRARY, image)
 
 
 @pytest.fixture
@@ -101,7 +109,7 @@ def test_keywords(value: str, keywords: set[str]) -> None:
     read = sidecar.parse(sidecar_text(keywords=value))
     assert read.problems == []
     assert read.keywords is not None
-    assert {word.value for word in read.keywords} == keywords
+    assert set(read.keywords) == keywords
 
 
 @pytest.mark.parametrize("value", [

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pydantic import ValidationError
 
+from image_catalog.errors import CatalogError
 
-class BookError(Exception):
-    """A problem the caller must resolve; printed without a traceback."""
+# A problem the caller must resolve; printed without a traceback. The same type as the
+# shared image code raises, so one `except` catches both.
+BookError = CatalogError
 
 
 def explain(error: ValidationError, where: str) -> BookError:
