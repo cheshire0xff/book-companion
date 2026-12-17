@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from PIL import Image
 
 from image_making import cli, codex
 from image_making.codex import GenerationError, Run
@@ -157,6 +158,33 @@ def test_run_codex_sends_the_exact_prompt_and_hides_file_names(
     monkeypatch.setattr(subprocess, "run", fake_run)
     run = codex.run_codex(Path("codex"), "One.\n\nTwo.", [reference])
     assert run == Run(THREAD_ID, "done")
+
+
+def test_run_codex_gives_an_avif_reference_as_a_png(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether Codex takes AVIF is untested, so it gets a PNG with the same pixels."""
+    picture = Image.new("RGB", (8, 4), (200, 30, 90))
+    avif, jpeg = tmp_path / "portrait.avif", tmp_path / "scene.jpg"
+    picture.save(avif, "AVIF", quality=100, subsampling="4:4:4")
+    jpeg.write_bytes(b"jpeg")
+    with Image.open(avif) as decoded:
+        expected = decoded.convert("RGB").tobytes()
+
+    def fake_run(
+        command: list[str], *, input: bytes, **options: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        first, second = (Path(item.removeprefix("--image=")) for item in command[-3:-1])
+        assert (first.name, second.name) == ("reference-1.png", "reference-2.jpg")
+        with Image.open(first) as png:
+            assert png.format == "PNG" and png.convert("RGB").tobytes() == expected
+        assert second.read_bytes() == b"jpeg"
+        events = f'{{"type":"thread.started","thread_id":"{THREAD_ID}"}}\n'
+        return subprocess.CompletedProcess(command, 0, events.encode(), b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    codex.run_codex(Path("codex"), "A portrait.", [avif, jpeg])
+    assert avif.exists() and jpeg.exists()
 
 
 def test_run_codex_reports_why_it_failed(monkeypatch: pytest.MonkeyPatch) -> None:

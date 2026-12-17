@@ -114,7 +114,7 @@ The image and sidecar share the same versioned base name:
 
 ```text
 _incoming/images/valka-full-body-v01.<ext>               # saved by the manual page or by you: named after the sidecar
-characters/valka-onderra/pics/valka-full-body-v01.<ext>  # prepared library base name, same extension
+characters/valka-onderra/pics/valka-full-body-v01.<ext>  # prepared library base name; stored by sidecar import (section 4)
 characters/valka-onderra/pics/valka-full-body-v01.prompt.md
 ```
 
@@ -222,10 +222,10 @@ Follow "Several images at once" in the `image-making:generate-image` skill, and:
 2. An image named after a sidecar (its base name, or that with `-take2` and so on) belongs to that sidecar. If the sidecar has several takes waiting, or the image is one of several made at once, import only what the user chose. For an image with its own name, such as one saved there without the page: if it's the only image in `_incoming/images/` whose descriptive filename reasonably matches a pending prompt/entity, and it matches exactly one (for example, by naming the character, subject, or visible traits), treat it as the intended image without asking for confirmation. If the filename is generic, no prompt is a reasonable match, or multiple prompts could match, ask the user. Do not use appearance alone to resolve an ambiguous association.
 3. If there is no prompt sidecar, create one with `sidecar new`, and fill it only from information actually available. Write `unknown` for what isn't known, including the reading progress and **Prepared** unless the user tells you, and `- Unknown.` under **Reference pictures**. Don't fabricate the exact prompt; without one, write `> Unknown.`
 4. If the user changed the prompt, record the final prompt they give you, or what they changed, as section 2 says.
-5. Import it from the library root with `book-library sidecar import <sidecar>`. Add the image's path after the sidecar if it has its own name, or to choose one of several takes. It copies the image into `pics/` under the sidecar's name, checks the copy, and only then removes the staged image; it doesn't change the sidecar. For an image with its own name, add `- Original image filename: <name>` to the sidecar's **Notes**, and write in **Image model** and **Cost** if the user mentions them. If it says the sidecar already has an imported image, ask the user whether to give this one a new version of the sidecar. If it fails otherwise, don't move or rename the files by hand; tell the user what it said.
+5. Import it from the library root with `book-library sidecar import <sidecar>`. Add the image's path after the sidecar if it has its own name, or to choose one of several takes. It stores the image in `pics/` under the sidecar's name, as the library's settings say (`library.toml`, if it has one): an exact copy, or a copy in the format the settings choose, with the original kept in `_originals/`, which it reports as `Original:`. It checks what it stored, and only then removes the staged image; it doesn't change the sidecar. For an image with its own name, add `- Original image filename: <name>` to the sidecar's **Notes**, and write in **Image model** and **Cost** if the user mentions them. If it says the sidecar already has an imported image, ask the user whether to give this one a new version of the sidecar. If it fails otherwise, don't move or rename the files by hand; tell the user what it said.
 6. If the entity still has no `description.md` and the sidecar lists source-backed details, create the profile from the sidecar's source-backed details and inferences, following "Entity profile" in section 1. Without such details, leave it missing; never write a profile from the image.
 7. If the user asks for a new version, preserve earlier versions.
-8. Do not silently edit, crop, re-encode, or otherwise modify the image. Perform image transformations only when requested.
+8. Do not silently edit, crop, re-encode, or otherwise modify the image yourself. Perform image transformations only when requested. Storing it in the format the library's settings choose is `sidecar import`'s job, not yours.
 
 Run `book-library check` and confirm it reports no problem for the image or its entity (see "Library check" in `../book-companion/library.md`). Report where the image and sidecar now live, any profile you created, and anything left unresolved (for example, a changed prompt whose final wording is unknown).
 
@@ -242,12 +242,12 @@ book-library sidecar reject <sidecar>
 - It finds the image as `sidecar import` does (section 4, step 5): give the image's path after the sidecar if it has its own name, or to choose one of several takes.
 - Add `--reason "<reason>"` only if the user gave one, and keep to what they said. Never guess it. Put flaws you noticed yourself in `--note "<note>"`.
 - An image named after a sidecar can only be rejected with that sidecar. For an image with its own name, first find which sidecar it belongs to, as in section 4. If the image has no sidecar, leave it where it is and tell the user.
-- It saves the image and sidecar together, and adds the date, reason, note and skill version to the saved sidecar. It gives each image its own folder, such as `_rejected/<path of the entity in books/>/valka-portrait-v05-3fa9c1d2/`. The code at the end comes from the image, so names don't clash. Then it removes the image from `_incoming/images/` and the sidecar from `pics/`.
+- It saves the image and sidecar together, storing the image as `sidecar import` does (with any original in `_originals/_rejected/`), and adds the date, reason, note and skill version to the saved sidecar. It gives each image its own folder, such as `_rejected/<path of the entity in books/>/valka-portrait-v05-3fa9c1d2/`. The code at the end comes from the image, so names don't clash. Then it removes the image from `_incoming/images/` and the sidecar from `pics/`.
 - The sidecar also stays in `pics/` if it has an imported image or other takes waiting in `_incoming/images/`. Add `--keep-sidecar` if the user wants to use the same prompt again, or if another image with its own name still belongs to it.
 - Imported images stay in the library, and it refuses them. Never touch Codex's originals.
 - If it fails, don't move or delete the files by hand. If it says the image was already saved, or that the old files couldn't be removed, compare them with the saved copies. The saved sidecar has a **Rejection** section added at the end. Tell the user what you found, and ask before removing anything.
 
-`_rejected/` has its own `.gitignore`, so its images don't make a Git repository bigger. That also means Git doesn't back them up.
+`_rejected/` and `_originals/` have their own `.gitignore`, so their images don't make a Git repository bigger. That also means Git doesn't back them up.
 
 ### Learning from them
 

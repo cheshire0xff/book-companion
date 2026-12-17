@@ -22,13 +22,20 @@ If one of these commands isn't found, tell the user. Offer to install the packag
 
 ## Library layout
 
-The library root is the folder the user works in: the one that holds `books/` and `_incoming/`. Run commands from there; the paths in these skills are relative to it. The skills and tools are installed separately and never live in the library. If the current folder has neither `books/` nor `_incoming/`, ask the user where their library is rather than creating one. Use this layout as an example, creating directories only when they are needed:
+The library root is the folder the user works in: the one that holds `books/` and `_incoming/`. Run commands from there; the paths in these skills are relative to it. The skills and tools are installed separately and never live in the library. If the current folder has neither `books/` nor `_incoming/`, ask the user where their library is rather than creating one.
+
+If the library root has an `AGENTS.md`, read it before any other library work and follow it. It holds the library owner's own rules for that library, such as how it is backed up. If it conflicts with these rules, ask the user.
+
+Use this layout as an example, creating directories only when they are needed:
 
 ```text
 <library>/
+├── AGENTS.md                          # optional: the owner's own rules for this library
+├── library.toml                       # optional: the library's settings, read by the tools (see the README)
 ├── _incoming/
 │   ├── epubs/
 │   └── images/
+├── _originals/                        # originals of images the tools stored in another format; not in Git
 ├── _rejected/                         # rejected images; made by book-images, not in Git
 └── books/
     └── <author-slug>/
@@ -70,6 +77,7 @@ The library root is the folder the user works in: the one that holds `books/` an
 
 - An entity's `favorite.txt` holds only the filename of one image in its `pics/`, such as `valka-portrait-v01.png`. `book-view` shows that image first and uses it as the thumbnail, and the user can choose it there. Write or replace the file only when they ask you to set a favorite, and delete it only when they ask you to remove one. If the image is renamed, update it.
 - `_rejected/` holds images the user rejected, with their prompts, in the same folders as in `books/`. Don't use it as a source for answers, profiles, new prompts or continuity. Open it only to save a rejected image, or when the user asks about rejected images or wants to learn from them (`book-images` section 5).
+- `_originals/` holds the originals of images that `book-library sidecar import` and `sidecar reject` stored in another format because `library.toml` says so, each under the same path as the stored image. Only those commands write to it. Don't use it as a source for anything, and don't move, edit or delete its files unless the user asks.
 
 ### Library check
 

@@ -10,19 +10,18 @@ to _rejected/. None of them changes a sidecar that is already there.
 
 from __future__ import annotations
 
-import filecmp
 import os
 import re
-import shutil
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
 
-from image_catalog import sidecar
+from image_catalog import settings, sidecar
 from image_catalog.catalog import Catalog
 from image_catalog.errors import CatalogError
 from image_catalog.layout import IMAGE_SUFFIXES, INCOMING, INCOMING_IMAGES, PICS, PROMPT_SUFFIX
+from image_catalog.store import store
 
 VERSIONED = re.compile(r"-v\d+$")  # a name that already has a version
 _SET = re.compile(r"([1-9]\d*)/([1-9]\d*)")
@@ -247,35 +246,29 @@ def pick_image(root: Path, path: Path, image: Path | None,
 class Imported:
     image: Path  # the image in pics/
     other_takes: list[Path]  # still waiting in _incoming/images/
+    original: Path | None = None  # in _originals/, if the settings converted the image
 
 
 def import_image(path: Path, catalog: Catalog, image: Path | None = None) -> Imported:
     """Move an image from _incoming/images/ into the sidecar's pics/, named after it.
 
     Without `image`, it is the one image waiting there under the sidecar's name (see
-    pick_image). The copy is checked before the waiting image is removed, and no file is
-    overwritten.
+    pick_image). It is stored as the catalogue's settings say (store.py). The copy is
+    checked before the waiting image is removed, and no file is overwritten.
     """
     path, root = _ready(path, catalog)
+    images = settings.load(root, catalog).images
     base = path.name.removesuffix(PROMPT_SUFFIX)
     if (imported := imported_image(path)) is not None:
         raise CatalogError(f"{path.name} already has an imported image, {imported.name}. "
                            "Import this one with a new version of the sidecar.")
     image, other_takes = pick_image(root, path, image, catalog)
 
-    destination = path.parent / f"{base}{image.suffix}"
-    copy = destination.open("xb")  # never overwrites
-    try:
-        with copy, image.open("rb") as source:
-            shutil.copyfileobj(source, copy)
-        if not filecmp.cmp(image, destination, shallow=False):
-            raise CatalogError(f"{destination} isn't an exact copy of {image}.")
-    except BaseException:
-        destination.unlink(missing_ok=True)  # the image is still in _incoming/images/
-        raise
+    # If this fails, the image is still in _incoming/images/.
+    stored = store(image, path.parent / f"{base}{image.suffix}", root, images)
     try:
         image.unlink()
     except OSError as error:
-        raise CatalogError(f"the image is imported as {destination}, but its copy in "
+        raise CatalogError(f"the image is imported as {stored.path}, but its copy in "
                            f"_incoming/images/ couldn't be removed: {error}") from error
-    return Imported(destination, other_takes)
+    return Imported(stored.path, other_takes, stored.original)

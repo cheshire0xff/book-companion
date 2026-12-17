@@ -114,7 +114,7 @@ The agent researches the relevant passages and writes a prompt sidecar in the ch
 
 Then it opens a page in your browser. It shows the prompt and any reference pictures, each with a button that copies it, ready to paste into ChatGPT Images or any other image generator. Make the image there, then bring it back to the page: drop the downloaded file on it, paste the image, choose the file, or save it into `_incoming/images/`, where the page notices it. A downloaded file is best, because a pasted image is the browser's copy, without the file's own details. You can also fill in the image model, the cost, and the prompt you used if you changed it. Click **Use this image**, and the page saves it unchanged in `_incoming/images/`, named after the sidecar. The page runs only on your computer, and sends nothing anywhere. It waits up to two hours, and **Cancel without an image** ends it.
 
-The agent looks at the image and imports it: `book-library sidecar import` copies it to the sidecar's versioned name in the entity's `pics/` folder, checks the copy, and only then removes it from `_incoming/images/`. The agent records what you filled in, and the original filename if the image came from a file. If an image in `_incoming/images/` isn't named after a sidecar, such as one you saved there earlier, ask the agent to import it: **`/book-companion:book-images Import the new image.`** It matches the filename to a waiting sidecar, and asks if the match isn't clear.
+The agent looks at the image and imports it: `book-library sidecar import` copies it to the sidecar's versioned name in the entity's `pics/` folder (or converts it, if the library's settings say so; see [Library settings](#library-settings)), checks the copy, and only then removes it from `_incoming/images/`. The agent records what you filled in, and the original filename if the image came from a file. If an image in `_incoming/images/` isn't named after a sidecar, such as one you saved there earlier, ask the agent to import it: **`/book-companion:book-images Import the new image.`** It matches the filename to a waiting sidecar, and asks if the match isn't clear.
 
 ### With Codex (optional)
 
@@ -186,6 +186,24 @@ Run `book-library check` in your library folder (or `book-library check path/to/
 
 `book-library check --help` lists every rule, by severity, and what isn't checked. The check only reads; it never moves, fixes or deletes anything. Like `book-search check`, it shows no titles or text. The skills run it after importing a book or an image.
 
+## Library settings
+
+By default, the tools store every image exactly as it was made. A library can change that with a `library.toml` file in its root:
+
+```toml
+[images]
+format = "avif"   # store PNGs as AVIF; "original", the default, stores them as made
+quality = 80      # the AVIF quality, 1 to 100 (default: 80)
+```
+
+With `format = "avif"`, `book-library sidecar import` and `sidecar reject` store a PNG as an AVIF with full color resolution (4:4:4). JPEG, WebP, AVIF and GIF images are stored as they are, so nothing is compressed twice, and images already in the library aren't touched. Before anything moves, the AVIF is checked: it must decode, have the PNG's size, and look like it (a PSNR of at least 30 dB, which catches a broken encode). On 45 generated images, quality 80 made files about 10 times smaller than the PNGs, at 35 dB or more.
+
+The PNG is kept in `_originals/`, under the stored image's path, such as `_originals/books/<author>/<series>/characters/valka-onderra/pics/valka-portrait-v03.png`, and the command prints where. The first time, `_originals/` gets a `.gitignore`, so the originals stay out of Git; back them up another way if you want to keep them. An unknown setting or a bad value is refused, with the file and the setting named. Writing AVIF needs a Pillow whose wheels include it: 11.3 or later, on any system but Windows on ARM.
+
+AVIF images also work as reference pictures: Codex gets a PNG copy, with the same pixels, and the manual page shows one.
+
+A library can also have an `AGENTS.md` in its root, with its owner's own rules for it, such as how it is backed up. The skills read it before any other library work.
+
 ## Where things live
 
 This repository (the marketplace, its plugins, and the package with their commands):
@@ -209,7 +227,8 @@ cheshire-skills/
 │   ├── image_making/           # the image-tools command: codex (makes an image with Codex), manual and
 │   │                           # manual.html (the page for an image you make) and sheet (the numbered overview)
 │   ├── image_catalog/          # what image catalogues share: prompt sidecars; sidecar check, make, import and
-│   │                           # reject; and view/, the viewer's shell (server, page frame, palettes, image parts)
+│   │                           # reject; the settings file and storing images as it says; and view/, the
+│   │                           # viewer's shell (server, page frame, palettes, image parts)
 │   └── book_companion/
 │       ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
 │       ├── search/             # the book-search command
@@ -223,9 +242,12 @@ Your library (your own folder, not part of this repository):
 
 ```text
 <library>/
+├── AGENTS.md                   # optional: your own rules for the agents working in it
+├── library.toml                # optional: the library's settings (see "Library settings")
 ├── _incoming/
 │   ├── epubs/                  # EPUBs waiting to be imported
 │   └── images/                 # generated images waiting to be imported
+├── _originals/                 # originals of images stored in another format; not in Git
 ├── _rejected/                  # rejected images and their prompts; not in Git
 └── books/                      # organized library; created as needed
 ```
