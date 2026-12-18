@@ -3,8 +3,8 @@ or redirect.
 
 A catalogue's application says which URL paths it answers (`routes`), scanning the
 catalogue afresh for every request, so only what its scan found can be served, plus the
-viewer's own static files. The chosen palette and layout live in cookies, so they apply
-on every page and survive restarts. A favorite.txt is the only file the viewer ever changes.
+viewer's own static files. The chosen palette, layout and mode live in cookies, so they
+apply on every page and survive restarts. A favorite.txt is the only file the viewer ever changes.
 """
 
 from __future__ import annotations
@@ -17,12 +17,12 @@ from threading import Lock
 from image_catalog.catalog import Catalog
 from image_catalog.layout import FAVORITE_FILE
 from image_catalog.view import assets
-from image_catalog.view.frame import LAYOUT_PATH, PALETTE_PATH, document
+from image_catalog.view.frame import LAYOUT_PATH, MODE_PATH, PALETTE_PATH, document
 from image_catalog.view.layouts import DEFAULT, find_layout
 from image_catalog.view.model import Page
 from image_catalog.view.parts import FAVORITE_PATH
 from image_catalog.view.scan import Image, link_path
-from image_catalog.view.themes import find_palette, palette_or_default
+from image_catalog.view.themes import find_mode, find_palette, palette_or_default
 from image_catalog.view.web import (
     Request,
     Response,
@@ -47,6 +47,7 @@ class App(ABC):
         name = program.replace(" ", "-")  # a cookie's name has no spaces
         self.cookie = f"{name}-palette"
         self.layout_cookie = f"{name}-layout"
+        self.mode_cookie = f"{name}-mode"
         self.rejected = rejected  # whether to show the rejected images too
         self._lock = Lock()  # requests run in parallel; scans and favorite changes must not
 
@@ -69,6 +70,8 @@ class App(ABC):
             return self._choose_palette(request)
         if request.method == "POST" and request.path == LAYOUT_PATH:
             return self._choose_layout(request)
+        if request.method == "POST" and request.path == MODE_PATH:
+            return self._choose_mode(request)
         if request.method == "POST" and request.path == FAVORITE_PATH:
             return self._choose_favorite(request)
         if request.method != "GET":
@@ -105,6 +108,13 @@ class App(ABC):
         return redirect(local_path(request.form.get("next")),
                         headers=(set_cookie(self.layout_cookie, layout.value, COOKIE_MAX_AGE),))
 
+    def _choose_mode(self, request: Request) -> Response:
+        mode = find_mode(request.form.get("mode"))
+        if mode is None:
+            return self._error(request, 400, "Unknown mode.")
+        return redirect(local_path(request.form.get("next")),
+                        headers=(set_cookie(self.mode_cookie, mode.value, COOKIE_MAX_AGE),))
+
     def _choose_favorite(self, request: Request) -> Response:
         """Set or remove a folder's favorite image, if the scan finds that image."""
         url, choice = request.form.get("image"), request.form.get("favorite")
@@ -124,9 +134,10 @@ class App(ABC):
     def _render(self, request: Request, page: Page, status: int = 200) -> Response:
         palette = palette_or_default(request.cookies.get(self.cookie))
         layout = find_layout(request.cookies.get(self.layout_cookie)) or DEFAULT
+        mode = find_mode(request.cookies.get(self.mode_cookie))
         # After a POST, the forms return to the home page rather than to the form's URL.
         path = request.path if request.method == "GET" else "/"
-        return html_response(document(page, palette, path, layout), status)
+        return html_response(document(page, palette, path, layout, mode=mode), status)
 
     def _error(self, request: Request, status: int, message: str) -> Response:
         return self._render(request, self.error_page(status, message), status)

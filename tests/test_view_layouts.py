@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from html import escape
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -17,9 +18,10 @@ from gallery.app import App as GalleryApp
 from helpers import gallery_sidecar, write
 from image_catalog.view import assets
 from image_catalog.view.app import App
-from image_catalog.view.frame import LAYOUT_PATH
+from image_catalog.view.frame import LAYOUT_PATH, MODE_PATH
 from image_catalog.view.layouts import BUILT, DEFAULT, Layout, find_layout
 from image_catalog.view.scan import ORIENTATION, image_size
+from image_catalog.view.themes import Mode, find_mode, palette_or_default
 from image_catalog.view.web import Request, Response
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -37,8 +39,8 @@ def get(app: App, url: str, cookie: str | None = None) -> Response:
     return app.handle(Request.parse("GET", url, cookie))
 
 
-def post(app: App, form: dict[str, str]) -> Response:
-    return app.handle(Request.parse("POST", LAYOUT_PATH, body=urlencode(form).encode()))
+def post(app: App, form: dict[str, str], path: str = LAYOUT_PATH) -> Response:
+    return app.handle(Request.parse("POST", path, body=urlencode(form).encode()))
 
 
 @pytest.mark.parametrize("app", apps(), ids=["gallery", "library"])
@@ -102,6 +104,65 @@ def test_unknown_or_unbuilt_layouts_are_refused_or_ignored(layout: str) -> None:
     assert find_layout(layout) is None
     html = get(app, "/", f"{app.layout_cookie}={layout}").body.decode("utf-8")
     assert f'data-layout="{DEFAULT}"' in html
+
+
+# Light, dark or auto: the viewer's choice, or each layout's own
+
+
+def style(html: str) -> str:
+    return html.split("<style>")[1].split("</style>")[0]
+
+
+@pytest.mark.parametrize("app", apps(), ids=["gallery", "library"])
+def test_until_the_viewer_chooses_each_layout_has_its_own_mode(app: App) -> None:
+    palette = palette_or_default(None)
+    for layout in BUILT:
+        html = get(app, "/", f"{app.layout_cookie}={layout}").body.decode("utf-8")
+        assert style(html).strip() == palette.css(layout.mode)
+        menu = html.split('<details class="palette-menu">')[1].split("</details>")[0]
+        assert (f"<summary>Palette: {escape(palette.name)} · {layout.mode.label}</summary>"
+                in menu)
+        for mode in Mode:
+            pressed = "true" if mode is layout.mode else "false"
+            assert (f'name="mode" value="{mode}" aria-pressed="{pressed}">{mode.label}</button>'
+                    in menu)
+    assert Layout.CINEMA.mode is Mode.DARK and DEFAULT.mode is Mode.AUTO
+
+
+@pytest.mark.parametrize("mode", list(Mode))
+def test_a_chosen_mode_holds_in_every_layout(mode: Mode) -> None:
+    app = apps()[1]
+    response = post(app, {"mode": mode, "next": "/books/"}, MODE_PATH)
+    assert (response.status, response.header("Location")) == (303, "/books/")
+    cookie = response.header("Set-Cookie") or ""
+    assert cookie.startswith(f"{app.mode_cookie}={mode};") and "Path=/" in cookie
+    for layout in BUILT:
+        html = get(app, "/", f"{app.layout_cookie}={layout}; {app.mode_cookie}={mode}")
+        assert style(html.body.decode("utf-8")).strip() == palette_or_default(None).css(mode)
+
+
+def test_the_modes_css_has_the_colors_of_its_mode_only() -> None:
+    palette = palette_or_default(None)
+    assert palette.css(Mode.LIGHT) == (f":root {{ color-scheme: light; "
+                                       f"{palette.light.declarations()} }}")
+    assert palette.css(Mode.DARK) == (f":root {{ color-scheme: dark; "
+                                      f"{palette.dark.declarations()} }}")
+    both = palette.css(Mode.AUTO)
+    assert palette.light.declarations() in both and palette.dark.declarations() in both
+    assert "@media (prefers-color-scheme: dark)" in both
+
+
+@pytest.mark.parametrize("mode", ["neon", "", "Dark"])
+def test_unknown_modes_are_refused_or_ignored(mode: str) -> None:
+    app = apps()[0]
+    assert post(app, {"mode": mode, "next": "/"}, MODE_PATH).status == 400
+    assert find_mode(mode) is None
+    html = get(app, "/", f"{app.mode_cookie}={mode}").body.decode("utf-8")
+    assert style(html).strip() == palette_or_default(None).css(DEFAULT.mode)
+
+
+def test_the_mode_cookie_is_each_viewers_own() -> None:
+    assert [app.mode_cookie for app in apps()] == ["gallery-view-mode", "book-view-mode"]
 
 
 # Escaping

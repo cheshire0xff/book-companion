@@ -1,4 +1,5 @@
-"""Cinema: a streaming service's look, always dark, in each picture's own colors.
+"""Cinema: a streaming service's look, dark until the viewer chooses light, in each
+picture's own colors.
 
 A home page opens on a hero: the featured work (the newest image, or the series read last)
 over a blurred copy of its own picture, so the glow matches any picture. Then a shelf per

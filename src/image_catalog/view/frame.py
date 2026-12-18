@@ -2,10 +2,11 @@
 controls that choose the layout and the palette.
 
 Pages describe their content in the page model (model.py); this module turns a page into
-a full HTML document in the layout and palette the viewer has chosen. In the live viewer
-the layout switch and the palette menu are forms that post to the server, which keeps
-each choice in a cookie; a static export has no server, so its switch is links to the
-same page in each layout's folder, and it has no palette menu.
+a full HTML document in the layout, palette and mode (light, dark or auto) the viewer
+has chosen. In the live viewer the layout switch and the palette menu, which also holds
+the mode, are forms that post to the server, which keeps each choice in a cookie; a
+static export has no server, so its switch is links to the same page in each layout's
+folder, and it has no palette menu: each layout has its own mode.
 """
 
 from __future__ import annotations
@@ -16,18 +17,22 @@ from urllib.parse import quote
 from image_catalog.view import assets
 from image_catalog.view.layouts import BUILT, Chrome, Layout, render
 from image_catalog.view.model import Page
-from image_catalog.view.themes import PALETTES, Palette
+from image_catalog.view.themes import PALETTES, Mode, Palette
 
 PALETTE_PATH = "/palette"  # the palette menu posts here (fields: palette, next)
+MODE_PATH = "/mode"  # and here (fields: mode, next)
 LAYOUT_PATH = "/layout"  # the layout switch posts here (fields: layout, next)
 CURRENT = ' aria-current="page"'
 
 
 def document(page: Page, palette: Palette, path: str, layout: Layout = Layout.WALL,
-             live: bool = True) -> str:
+             live: bool = True, mode: Mode | None = None) -> str:
     """The HTML document for a page; `path` is the page's own URL path (not encoded),
-    where the forms return to. A static export (`live` False) has no forms."""
-    chrome = Chrome(_switch(layout, path, live), _picker(palette, path) if live else "")
+    where the forms return to. Without a `mode` chosen, the layout's own is used. A
+    static export (`live` False) has no forms."""
+    mode = mode or layout.mode
+    chrome = Chrome(_switch(layout, path, live),
+                    _picker(palette, mode, path) if live else "")
     return f"""<!doctype html>
 <html lang="en" data-palette="{escape(palette.key)}" data-layout="{layout.value}">
 <head>
@@ -37,7 +42,7 @@ def document(page: Page, palette: Palette, path: str, layout: Layout = Layout.WA
 <link rel="icon" href="{assets.url("icon.svg")}" type="image/svg+xml">
 <link rel="stylesheet" href="{assets.url("style.css")}">
 <style>
-{palette.css(dark=layout.dark)}
+{palette.css(mode)}
 </style>
 </head>
 <body>
@@ -66,13 +71,22 @@ def _switch(current: Layout, path: str, live: bool) -> str:
     return f'<nav class="layout-switch" aria-label="Layout">{links}</nav>'
 
 
-def _picker(current: Palette, path: str) -> str:
-    """A quiet text menu (a <details> disclosure, no script) listing the palettes."""
+def _picker(current: Palette, mode: Mode, path: str) -> str:
+    """A quiet text menu (a <details> disclosure, no script): light, dark or auto,
+    then the palettes."""
+    back = f'<input type="hidden" name="next" value="{escape(path)}">'
+    modes = "".join(
+        f'<button type="submit" name="mode" value="{choice.value}" '
+        f'aria-pressed="{"true" if choice is mode else "false"}">{choice.label}</button>'
+        for choice in Mode)
     options = "".join(
         f'<button type="submit" name="palette" value="{escape(palette.key)}" '
         f'aria-pressed="{"true" if palette.key == current.key else "false"}">'
         f"{escape(palette.name)}</button>"
         for palette in PALETTES)
-    return (f'<details class="palette-menu"><summary>Palette: {escape(current.name)}</summary>'
+    return (f'<details class="palette-menu"><summary>Palette: {escape(current.name)}'
+            f" · {mode.label}</summary><div class=\"choices\">"
+            f'<form class="modes" method="post" action="{MODE_PATH}" aria-label="Light or dark">'
+            f"{back}{modes}</form>"
             f'<form method="post" action="{PALETTE_PATH}" aria-label="Color palette">'
-            f'<input type="hidden" name="next" value="{escape(path)}">{options}</form></details>')
+            f"{back}{options}</form></div></details>")

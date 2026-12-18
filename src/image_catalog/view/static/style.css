@@ -149,18 +149,24 @@ details.more > summary::-webkit-details-marker, details.section > summary::-webk
 .layout-switch [aria-current="page"], .layout-switch [aria-pressed="true"] {
   background: var(--placeholder); color: var(--text); font-weight: 600;
 }
-/* The palette menu: muted text, opening a small list. */
+/* The palette menu: muted text, opening light, dark or auto above a small list. */
 .palette-menu { position: relative; font-size: 14px; }
 .palette-menu > summary {
   display: flex; align-items: center; min-height: 44px; color: var(--muted);
 }
 .palette-menu > summary::after { content: " ▾"; white-space: pre; }
 .palette-menu > summary:hover, .palette-menu[open] > summary { color: var(--accent); }
-.palette-menu form {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; margin: 0;
-  display: grid; min-width: 190px; padding: 6px; background: var(--surface);
+.palette-menu .choices {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 210px; padding: 6px; background: var(--surface);
   border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .2);
 }
+.palette-menu form { display: grid; margin: 0; }
+.palette-menu form.modes {
+  grid-template-columns: repeat(3, 1fr); gap: 2px; padding-bottom: 6px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.palette-menu .modes button { text-align: center; }
 .palette-menu button {
   font: inherit; text-align: left; min-height: 44px; padding: 6px 10px; border: 0;
   border-radius: 6px; background: none; color: var(--text); cursor: pointer;
@@ -630,7 +636,7 @@ details.section > .prose > :first-child { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { [data-layout="exhibition"] .work img { transition: none; } }
 
-/* ===== Cinema: a hero in each picture's own colors, then shelves of cards; always dark ===== */
+/* ===== Cinema: a hero in each picture's own colors, then shelves of cards; dark until the viewer chooses ===== */
 [data-layout="cinema"] {
   --gutter: clamp(16px, 4vw, 56px); --display: "Space Grotesk", Inter, system-ui, sans-serif;
   --reach: 260px; --ghost: color-mix(in srgb, var(--text) 9%, transparent);
@@ -681,8 +687,8 @@ details.section > .prose > :first-child { margin-top: 0; }
 [data-layout="cinema"] .site-footer { margin-top: 40px; padding: 32px var(--gutter) 48px; }
 [data-layout="cinema"] main > .crumbs, [data-layout="cinema"] main > .prose-page { padding: 0 var(--gutter); }
 
-/* Heroes: the picture blurred into a glow, or sharp as a backdrop, under a black scrim
-   that keeps the text over it readable; it reaches up behind the header */
+/* Heroes: the picture blurred into a glow, or sharp as a backdrop, under a scrim of the
+   page's background that keeps the text over it readable; it reaches up behind the header */
 [data-layout="cinema"] .hero { position: relative; isolation: isolate; padding: 40px var(--gutter) 72px; }
 [data-layout="cinema"] .glow, [data-layout="cinema"] .backdrop {
   position: absolute; z-index: -1; inset: calc(-1 * var(--reach)) 0 0; overflow: hidden; pointer-events: none;
@@ -693,12 +699,13 @@ details.section > .prose > :first-child { margin-top: 0; }
 }
 [data-layout="cinema"] .backdrop img { display: block; width: 100%; height: 100%; object-fit: cover; }
 [data-layout="cinema"] .glow::after, [data-layout="cinema"] .backdrop::after { content: ""; position: absolute; inset: 0; }
-[data-layout="cinema"] .glow::after { background: linear-gradient(180deg, transparent 55%, var(--bg) 100%), rgb(0 0 0 / .66); }
+[data-layout="cinema"] .glow::after { background: linear-gradient(180deg, transparent 55%, var(--bg) 100%), color-mix(in srgb, var(--bg) 74%, transparent); }
 /* A backdrop stays sharp on the right; the header's band darkens it behind the header too */
 [data-layout="cinema"] .backdrop::after {
   background: linear-gradient(180deg, transparent 60%, var(--bg) 100%),
-    linear-gradient(180deg, rgb(0 0 0 / .6) var(--reach), transparent calc(var(--reach) + 80px)),
-    linear-gradient(90deg, rgb(0 0 0 / .8) 0%, rgb(0 0 0 / .8) 55%, rgb(0 0 0 / .2) 100%);
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 66%, transparent) var(--reach), transparent calc(var(--reach) + 80px)),
+    linear-gradient(90deg, color-mix(in srgb, var(--bg) 80%, transparent) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 55%,
+      color-mix(in srgb, var(--bg) 20%, transparent) 100%);
 }
 [data-layout="cinema"] .hero .display { margin: 16px 0 20px; font-size: clamp(44px, 6vw, 76px); line-height: .98; letter-spacing: -.025em; overflow-wrap: break-word; }
 [data-layout="cinema"] .hero-text { flex: 1 1 420px; min-width: 0; max-width: 640px; }
@@ -805,7 +812,7 @@ details.section > .prose > :first-child { margin-top: 0; }
 [data-layout="cinema"] .take { display: block; color: var(--text); text-decoration: none; }
 [data-layout="cinema"] .take .box { position: relative; display: block; aspect-ratio: var(--ar, 4 / 5); overflow: hidden; border-radius: 12px; background: var(--placeholder); }
 [data-layout="cinema"] .take .box img { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
-[data-layout="cinema"] .take .box .fill { object-fit: cover; filter: blur(24px) saturate(1.4) brightness(.6); transform: scale(1.15); }
+[data-layout="cinema"] .take .box .fill { object-fit: cover; filter: blur(24px) saturate(1.4); opacity: .45; transform: scale(1.15); }
 [data-layout="cinema"] .take[aria-current="page"] .box { outline: 2px solid var(--text); outline-offset: 3px; }
 [data-layout="cinema"] .take .name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 12px; font-size: 15px; font-weight: 600; }
 [data-layout="cinema"] .take .favorite-mark { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--accent); }
@@ -831,7 +838,7 @@ details.section > .prose > :first-child { margin-top: 0; }
 [data-layout="cinema"] main > .blocks { margin-top: 16px; }
 
 @media (max-width: 1200px) {
-  [data-layout="cinema"] .backdrop::after { background: linear-gradient(180deg, transparent 60%, var(--bg) 100%), rgb(0 0 0 / .8); }
+  [data-layout="cinema"] .backdrop::after { background: linear-gradient(180deg, transparent 60%, var(--bg) 100%), color-mix(in srgb, var(--bg) 80%, transparent); }
 }
 @media (max-width: 900px) {
   [data-layout="cinema"] .hero.work.tall { grid-template-columns: minmax(0, 1fr); }

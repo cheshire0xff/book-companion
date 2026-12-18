@@ -1,4 +1,5 @@
-"""The Cinema layout: always dark, a hero over each picture's own colors, shelves of cards
+"""The Cinema layout: dark until the viewer chooses, a hero over each picture's own colors,
+shelves of cards
 that keep their pictures' shapes, and a work page with its versions, prompt and the works
 near it."""
 
@@ -20,7 +21,7 @@ from image_catalog.view.layouts.cinema import SHELF
 from image_catalog.view.layouts.wall import ROW
 from image_catalog.view.parts import backdrop
 from image_catalog.view.scan import Image
-from image_catalog.view.themes import PALETTES
+from image_catalog.view.themes import PALETTES, Mode, palette_or_default
 from image_catalog.view.web import Request
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -30,8 +31,9 @@ LANTERNS = "/books/odile-fenwright/salt-lanterns/"
 NELL = LANTERNS + "characters/nell-harrow/pics/nell-portrait-v01/"
 
 
-def page(app: App, url: str, layout: Layout = Layout.CINEMA) -> str:
-    request = Request.parse("GET", url, f"{app.layout_cookie}={layout}")
+def page(app: App, url: str, layout: Layout = Layout.CINEMA, mode: Mode | None = None) -> str:
+    chosen = f"; {app.mode_cookie}={mode}" if mode is not None else ""
+    request = Request.parse("GET", url, f"{app.layout_cookie}={layout}{chosen}")
     response = app.handle(request)
     assert response.status == 200, url
     return re.sub(r"<svg.*?</svg>", "<svg/>", response.body.decode("utf-8"), flags=re.S)
@@ -58,14 +60,17 @@ def drawn(path: Path, size: tuple[int, int]) -> Path:
     return path
 
 
-# Always dark
+# Dark until the viewer chooses
 
 
-def test_cinema_is_dark_whatever_the_system_says() -> None:
-    palette = PALETTES[0]
+def test_cinema_is_dark_until_the_viewer_chooses_light_or_auto() -> None:
+    palette = palette_or_default(None)
     html = page(gallery(), "/")
     assert f":root {{ color-scheme: dark; {palette.dark.declarations()} }}" in html
     assert "prefers-color-scheme" not in html.split("</style>")[0]
+    light = page(gallery(), "/", mode=Mode.LIGHT)
+    assert f":root {{ color-scheme: light; {palette.light.declarations()} }}" in light
+    assert "@media (prefers-color-scheme: dark)" in page(gallery(), "/", mode=Mode.AUTO)
     wall = page(gallery(), "/", Layout.WALL)
     assert "@media (prefers-color-scheme: dark)" in wall and "color-scheme: dark;" not in wall
 
@@ -81,30 +86,36 @@ def rgb(color: str) -> tuple[int, int, int]:
     return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-def test_hero_text_is_readable_even_over_a_white_picture() -> None:
-    """A hero's words, and the pills and buttons under them, sit on the picture under a black
-    scrim; over white, the scrim must still give every palette's dark text 4.5:1."""
+def test_hero_text_is_readable_over_any_picture() -> None:
+    """A hero's words, and the pills and buttons under them, sit on the picture under a scrim
+    of the page's background. Over the picture least like the text (white in dark mode,
+    black in light mode), it must still give every palette's text 4.5:1."""
     css = dict(assets.every())["style.css"].decode("utf-8")
     cinema = css[css.index("/* ===== Cinema"):]
+    mix = r"color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\)"
     ghost = float(re.findall(r"--ghost: color-mix\(in srgb, var\(--text\) (\d+)%", cinema)[0])
     glow = re.findall(r"\.glow::after\s*\{([^}]*)\}", cinema)[0]
     behind = [found for found in re.findall(r"\.backdrop::after\s*\{([^}]*)\}", cinema)
               if "var(--reach)" in found][0]
     narrow = re.findall(r"@media \(max-width: 1200px\)\s*\{[^{]*\{([^}]*)\}", cinema)[0]
-    words = float(re.findall(r"rgb\(0 0 0 / ([.\d]+)\) 55%", behind)[0])  # where the text is
-    band = float(re.findall(r"rgb\(0 0 0 / ([.\d]+)\) var\(--reach\)", behind)[0])
-    edge = float(re.findall(r"rgb\(0 0 0 / ([.\d]+)\) 100%", behind)[0])
-    scrims = {"glow": float(re.findall(r"rgb\(0 0 0 / ([.\d]+)\)", glow)[0]),
-              "backdrop": words, "header": 1 - (1 - band) * (1 - edge),
-              "narrow backdrop": float(re.findall(r"rgb\(0 0 0 / ([.\d]+)\)", narrow)[0])}
+    words = float(re.findall(mix + r" 55%", behind)[0])  # where the text is
+    band = float(re.findall(mix + r" var\(--reach\)", behind)[0])
+    edge = float(re.findall(mix + r" 100%", behind)[0])
+    scrims = {"glow": float(re.findall(mix, glow)[0]), "backdrop": words,
+              "header": 100 - (100 - band) * (100 - edge) / 100,
+              "narrow backdrop": float(re.findall(mix, narrow)[0])}
     for palette in PALETTES:
-        text = rgb(palette.dark.text)
-        for name, alpha in scrims.items():
-            grey = 255 * (1 - alpha)
-            pill = tuple(ghost / 100 * value + (1 - ghost / 100) * grey for value in text)
-            for under in ((grey, grey, grey), pill):
-                ratio = (luminance(*text) + 0.05) / (luminance(*under) + 0.05)
-                assert ratio >= 4.5, (palette.key, name, round(ratio, 2))
+        for mode, colors, picture in (("dark", palette.dark, 255), ("light", palette.light, 0)):
+            text, bg = rgb(colors.text), rgb(colors.bg)
+            for name, percent in scrims.items():
+                under = tuple(percent / 100 * value + (1 - percent / 100) * picture
+                              for value in bg)
+                pill = tuple(ghost / 100 * value + (1 - ghost / 100) * shade
+                             for value, shade in zip(text, under, strict=True))
+                for behind_text in (under, pill):
+                    high, low = sorted((luminance(*text), luminance(*behind_text)))[::-1]
+                    ratio = (high + 0.05) / (low + 0.05)
+                    assert ratio >= 4.5, (palette.key, mode, name, round(ratio, 2))
 
 
 # Home pages

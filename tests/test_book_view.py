@@ -489,7 +489,7 @@ def test_pages_use_the_default_palette_without_a_cookie(library: Path) -> None:
     html = page(library, SERIES).replace("&amp;", "&")
     default = next(p for p in PALETTES if p.key == DEFAULT_PALETTE)
     assert f'data-palette="{DEFAULT_PALETTE}"' in html
-    assert f"<summary>Palette: {default.name}</summary>" in html
+    assert f"<summary>Palette: {default.name} · Auto</summary>" in html
     for palette in PALETTES:  # the menu offers every palette, marking the current one
         pressed = "true" if palette is default else "false"
         assert (f'value="{palette.key}" aria-pressed="{pressed}">{palette.name}</button>'

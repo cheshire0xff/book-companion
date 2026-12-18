@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from image_catalog.view.model import Page
+from image_catalog.view.themes import Mode
 
 
 class Layout(StrEnum):
@@ -25,9 +26,10 @@ class Layout(StrEnum):
         return _LABELS[self]
 
     @property
-    def dark(self) -> bool:
-        """Whether the layout is always dark, whatever the system's setting."""
-        return self is Layout.CINEMA
+    def mode(self) -> Mode:
+        """Light or dark until the viewer chooses: Cinema is dark, the others as the
+        system setting says."""
+        return Mode.DARK if self is Layout.CINEMA else Mode.AUTO
 
 
 _LABELS = {Layout.WALL: "Wall", Layout.EXHIBITION: "Exhibition", Layout.CINEMA: "Cinema",
