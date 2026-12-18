@@ -1,14 +1,19 @@
 """What a folder with pics/ holds, as every catalogue's viewer shows it: its images, its
 favorite, the prompts still waiting for an image, and the rejected images in _rejected/.
 
-The scan reads only folder listings, favorite.txt and the first lines of notes.
+The scan reads only folder listings, favorite.txt and the first lines of notes, and to
+order images by when they were prepared, their sidecars' header fields, which it reads
+again only when a sidecar changes.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
+from itertools import takewhile
 from pathlib import Path
 
 from image_catalog.layout import (
@@ -66,8 +71,12 @@ def heading(path: Path) -> str | None:
     return None
 
 
-def pics(directory: Path) -> Pics:
-    """The images and prompts in a folder's pics/, and its favorite."""
+type Order = Callable[[Iterable[Image]], list[Image]]  # newest first, by some measure
+
+
+def pics(directory: Path, order: Order | None = None) -> Pics:
+    """The images and prompts in a folder's pics/, and its favorite. The images are in
+    `order` (by default newest_first), with the favorite moved first."""
     folder = directory / PICS
     files = sorted((p for p in folder.iterdir() if p.is_file()), reverse=True) \
         if folder.is_dir() else []
@@ -76,7 +85,7 @@ def pics(directory: Path) -> Pics:
         if path.suffix.lower() in IMAGE_SUFFIXES:
             prompt = path.with_name(path.stem + PROMPT_SUFFIX)
             images.append(Image(path, prompt if prompt.is_file() else None))
-    images = newest_first(images)
+    images = (order or newest_first)(images)
     chosen = favorite(directory)
     images.sort(key=lambda image: image.path.name != chosen)  # the others keep their order
     with_image = {image.prompt for image in images}
@@ -97,6 +106,49 @@ def newest_first(images: Iterable[Image]) -> list[Image]:
     """The images by file date; with the same date, the last filename comes first."""
     return sorted(images, key=lambda image: (image.path.stat().st_mtime_ns, image.path),
                   reverse=True)
+
+
+def prepared(image: Image) -> date | None:
+    """The day the image's sidecar says its prompt was prepared, if it says one."""
+    if image.prompt is None:
+        return None
+    try:
+        status = image.prompt.stat()
+    except OSError:
+        return None
+    return _prepared(image.prompt, status.st_mtime_ns, status.st_size)
+
+
+@lru_cache(maxsize=65536)
+def _prepared(prompt: Path, mtime_ns: int, size: int) -> date | None:
+    """A sidecar's Prepared date, kept until its file date or size changes, since the
+    viewer orders every image again on each request."""
+    try:
+        lines = read_text(prompt).splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    value = fields(takewhile(lambda line: not line.startswith("## "), lines)).get("prepared")
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:  # such as "unknown"
+        return None
+
+
+def by_prepared(image: Image) -> tuple[date, int, Path]:
+    """A sort key: its sidecar's Prepared date (the earliest date without one), then, for
+    images prepared the same day, its file date, then its path."""
+    try:
+        made = image.path.stat().st_mtime_ns
+    except OSError:
+        made = 0
+    return prepared(image) or date.min, made, image.path
+
+
+def newest_prepared(images: Iterable[Image]) -> list[Image]:
+    """The images by their sidecars' Prepared dates, which neither a clone nor an import
+    changes, unlike file dates; those without one last. With the same date, the newest
+    file comes first."""
+    return sorted(images, key=by_prepared, reverse=True)
 
 
 def rejected_image(folder: Path) -> Image | None:

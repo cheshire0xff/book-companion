@@ -147,6 +147,28 @@ def sidecar(title: str = "Mira", references: str = "- None.",
             "## Notes\n- None.\n")
 
 
+def gallery_sidecar(title: str = "Ember wyrm", references: str = "- None.",
+                    prompt: str = "> A red dragon asleep on a hoard of glass.",
+                    codex: bool = False, keywords: str = "none",
+                    prepared: str = "2026-12-01") -> str:
+    """A gallery prompt sidecar that gallery sidecar check passes; with `codex`, its image
+    is to be made with Codex."""
+    image = (["not reported (Codex's built-in image tool)",
+              "Codex limits or credits of the user's ChatGPT plan; amount not reported"]
+             if codex else ["not supplied yet", "not supplied"])
+    return (f"# Image prompt: {title}\n\n"
+            f"- Keywords: {keywords}\n"
+            f"- Prepared: {prepared}\n"
+            "- Prompt model: unknown\n"
+            f"- Image model: {image[0]}\n"
+            f"- Cost: {image[1]}\n\n"
+            "## Idea\n- A sleeping dragon.\n\n"
+            "## Creative choices\n- Red scales, a hoard of glass.\n\n"
+            f"## Prompt\n{prompt}\n\n"
+            f"## Reference pictures\n{references}\n\n"
+            "## Notes\n- None.\n")
+
+
 def make_volume(book_dir: Path, title: str, files: list[tuple[str, str]], toc: Toc) -> Path:
     """A book folder as book-import leaves it: the EPUB, both conversions and metadata.md."""
     make_book(book_dir, title, files, toc)

@@ -42,7 +42,7 @@ class App(ABC):
         self.root = root
         self.catalog = catalog
         self.program = program  # the command that serves it, such as book-view
-        self.cookie = f"{program}-palette"
+        self.cookie = f"{program.replace(' ', '-')}-palette"  # a cookie's name has no spaces
         self.rejected = rejected  # whether to show the rejected images too
         self._lock = Lock()  # requests run in parallel; scans and favorite changes must not
 

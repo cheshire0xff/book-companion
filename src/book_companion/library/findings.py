@@ -1,16 +1,18 @@
-"""What the library check reports: findings, each with a path and what to do about it."""
+"""What the library check reports: findings, each with a path and what to do about it.
+
+Findings, reports and the rules about images work the same in every catalogue
+(image_catalog.check); the codes and the rules' descriptions are the library's.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 
-
-class Severity(StrEnum):
-    ERROR = "error"  # a tool or skill can't use this as it is
-    WARNING = "warning"  # against the library's conventions; it works, but take a look
-    WAITING = "waiting"  # not a problem: something to import or generate next
+from book_companion.core.sidecar import LIBRARY
+from image_catalog import check
+from image_catalog.check import Rule as Rule
+from image_catalog.check import Severity as Severity
+from image_catalog.check import relative as relative
 
 
 class Code(StrEnum):
@@ -47,12 +49,6 @@ class Code(StrEnum):
     @property
     def severity(self) -> Severity:
         return RULES[self].severity
-
-
-@dataclass(frozen=True)
-class Rule:
-    severity: Severity
-    description: str  # what the check reports, in one line; `book-library check --help` lists it
 
 
 # Every rule of the check, in the order --help lists them (by severity, then this order).
@@ -129,40 +125,19 @@ RULES: dict[Code, Rule] = {
 }
 
 
-def relative(root: Path, path: Path) -> str:
-    """A path as the report shows it: relative to the library root, with forward slashes,
-    so that a command in a fix runs as printed from the library root."""
-    return path.relative_to(root).as_posix()
+# A finding, a series' findings and the report, with the library's codes
+Finding = check.Finding[Code]
+Group = check.Group[Code]
+Report = check.Report[Code]
 
-
-@dataclass(frozen=True)
-class Finding:
-    code: Code
-    path: Path  # the file or folder concerned
-    problem: str  # what is wrong, as a sentence; the report shows the path before it
-    fix: str  # what to do about it, as a sentence
-
-    @property
-    def severity(self) -> Severity:
-        return self.code.severity
-
-
-@dataclass(frozen=True)
-class Group:
-    """The findings of one series or standalone book, or of the library around them."""
-
-    name: str  # the folder, relative to the library root
-    findings: list[Finding]
-
-
-@dataclass(frozen=True)
-class Report:
-    root: Path
-    groups: list[Group]
-
-    @property
-    def findings(self) -> list[Finding]:
-        return [finding for group in self.groups for finding in group.findings]
-
-    def count(self, severity: Severity) -> int:
-        return sum(1 for finding in self.findings if finding.severity is severity)
+# The rules every catalogue shares, with the library's codes and fixes
+IMAGE_RULES = check.ImageRules(
+    LIBRARY, slug=Code.SLUG, image_without_prompt=Code.IMAGE_WITHOUT_PROMPT,
+    bad_sidecar=Code.BAD_SIDECAR, missing_reference=Code.MISSING_REFERENCE,
+    pending_prompt=Code.PENDING_PROMPT, stray_file=Code.STRAY_FILE, incoming=Code.INCOMING,
+    unprompted_fix="Write one from the information available, marking unknowns as unknown "
+                   "(book-images, importing step 3).",
+    sidecar_fix="Correct it following the template in book-images section 2; "
+                "book-library sidecar check lists every problem.",
+    pending_fix="Generate the image from it, save it in _incoming/images/ and import it "
+                "with book-images.")

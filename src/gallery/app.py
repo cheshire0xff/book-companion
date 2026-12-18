@@ -1,0 +1,60 @@
+"""The gallery view application: the gallery's pages, on image_catalog's viewer.
+
+The gallery is scanned afresh for every request, and only what the scan found can be
+served (see scan.py), plus the viewer's own static files. A subject's favorite.txt is the
+only file the viewer ever changes.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+from gallery import pages
+from gallery.catalog import GALLERY
+from gallery.scan import Gallery, scan
+from image_catalog.view import app
+from image_catalog.view.app import Route, bind, file_response
+from image_catalog.view.layout import Page
+from image_catalog.view.scan import Image, link_path
+
+PROGRAM = "gallery view"
+
+
+class App(app.App):
+    def __init__(self, root: Path, rejected: bool = False) -> None:
+        super().__init__(root, GALLERY, PROGRAM, rejected)
+
+    def routes(self) -> dict[str, Route]:
+        return routes(scan(self.root, self.rejected))
+
+    def kept_images(self) -> Iterator[tuple[Path, str | None, Image]]:
+        for _, subject in scan(self.root).subjects():
+            for image in subject.images:
+                yield subject.path, subject.favorite, image
+
+    def error_page(self, status: int, message: str) -> Page:
+        return pages.error_page(status, message)
+
+
+def routes(gallery: Gallery) -> dict[str, Route]:
+    """Every gallery URL path the viewer answers, each with what renders it."""
+    root = gallery.root
+    table: dict[str, Route] = {"/": lambda: pages.home_page(gallery)}
+    for collection in gallery.collections:
+        table[link_path(root, collection.path, directory=True)] = bind(
+            pages.collection_page, gallery, collection)
+        for subject in collection.subjects:
+            table[link_path(root, subject.path, directory=True)] = bind(
+                pages.subject_page, gallery, collection, subject)
+            for image in subject.images:
+                table[link_path(root, image.path)] = bind(file_response, image.path)
+    for rejected in gallery.rejected or []:
+        table[link_path(root, rejected.path, directory=True)] = bind(
+            pages.rejected_collection_page, gallery, rejected)
+        for rejected_subject in rejected.subjects:
+            table[link_path(root, rejected_subject.path, directory=True)] = bind(
+                pages.rejected_subject_page, gallery, rejected, rejected_subject)
+            for image in rejected_subject.images:
+                table[link_path(root, image.path)] = bind(file_response, image.path)
+    return table

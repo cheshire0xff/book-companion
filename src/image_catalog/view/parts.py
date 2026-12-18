@@ -34,9 +34,11 @@ def render_markdown(text: str) -> str:
 
 
 def images_and_description(root: Path, name: str, images: list[Image], favorite: str | None,
-                           description: Path | None, pending: list[Path]) -> str:
+                           description: Path | None, pending: list[Path],
+                           missing: str | None = "No description yet.") -> str:
     """A folder's images, each with its prompt and favorite button, beside its description,
-    then the prompts still waiting for an image."""
+    then the prompts still waiting for an image. Without a description, `missing` says so,
+    unless it is None."""
     figures = []
     for image in images:
         prompt = ""
@@ -51,8 +53,10 @@ def images_and_description(root: Path, name: str, images: list[Image], favorite:
     if description is not None:
         text = without_title(read_text(description))
         shown = f'<div class="prose">{render_markdown(text)}</div>'
+    elif missing is not None:
+        shown = f'<p class="muted">{escape(missing)}</p>'
     else:
-        shown = '<p class="muted">No description yet.</p>'
+        shown = ""
     if figures:
         out = [f'<div class="entity has-images"><div class="gallery">{"".join(figures)}</div>'
                f"<div>{shown}</div></div>"]

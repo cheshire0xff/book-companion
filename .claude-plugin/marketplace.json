@@ -12,6 +12,11 @@
       "name": "book-companion",
       "source": "./plugins/book-companion",
       "description": "Spoiler-safe companion for your own EPUB library"
+    },
+    {
+      "name": "gallery",
+      "source": "./plugins/gallery",
+      "description": "A gallery of images made from your own ideas, each with its prompt, and a local viewer"
     }
   ]
 }

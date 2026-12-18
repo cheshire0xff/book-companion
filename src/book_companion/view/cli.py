@@ -17,21 +17,14 @@ from __future__ import annotations
 
 import argparse
 import sys
-import webbrowser
 from pathlib import Path
 
 from book_companion.core.cli import utf8_streams
 from book_companion.core.errors import BookError
 from book_companion.view.app import App
-from image_catalog.view.server import HOST, make_server
+from image_catalog.view.server import open_server, port_number, serve
 
 DEFAULT_PORT = 8765
-
-
-def _port(value: str) -> int:
-    if not value.isdigit() or not 0 <= int(value) <= 65535:
-        raise argparse.ArgumentTypeError(f"expected a port number 0-65535, got {value!r}")
-    return int(value)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("library", type=Path, nargs="?", default=Path("."),
                         help="the library folder, the one that holds books/ "
                              "(default: the current folder)")
-    parser.add_argument("--port", type=_port, default=DEFAULT_PORT,
+    parser.add_argument("--port", type=port_number, default=DEFAULT_PORT,
                         help=f"port to serve on (default: {DEFAULT_PORT}; 0 picks a free one)")
     parser.add_argument("--rejected", action="store_true",
                         help="also show the rejected images in _rejected/, with their prompts "
@@ -61,22 +54,9 @@ def main(argv: list[str] | None = None) -> int:
         if not (root / "books").is_dir():
             raise BookError(f"{root} has no books/ folder. Run book-view in your library "
                             "folder, or pass the library's path.")
-        try:
-            server = make_server(App(root, args.rejected), args.port)
-        except OSError as exc:
-            raise BookError(f"Could not serve on port {args.port}: {exc.strerror or exc}. "
-                            "Choose another with --port.") from exc
+        server = open_server(App(root, args.rejected), args.port)
     except BookError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
-    url = f"http://{HOST}:{server.server_port}/"
-    print(f"Serving {root} at {url}  (Ctrl+C to stop)", flush=True)
-    if not args.no_browser:
-        webbrowser.open(url)
-    with server:
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            print("Stopped.")
+    serve(server, root, browser=not args.no_browser)
     return 0

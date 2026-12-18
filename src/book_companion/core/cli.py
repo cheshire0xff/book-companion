@@ -16,6 +16,8 @@ from pathlib import Path
 from book_companion.core.boundary import Selection, coverage, progress_text
 from book_companion.core.errors import BookError
 from book_companion.core.target import Target, load_target
+from image_catalog.console import FORMATTER as FORMATTER
+from image_catalog.console import utf8_streams as utf8_streams
 
 CONCEPTS = """\
 places:
@@ -57,8 +59,6 @@ concepts:
   paging    When output reaches --max-chars, the tool prints the command that
             shows the next page.
 """
-
-FORMATTER = argparse.RawDescriptionHelpFormatter
 
 
 def positive_int(value: str) -> int:
@@ -120,13 +120,6 @@ def command_line(command: str, target: Path, *args: str) -> str:
 
 
 Handler = Callable[[Target, argparse.Namespace], None]
-
-
-def utf8_streams() -> None:
-    """Print UTF-8 whatever the console's code page, replacing what cannot be encoded."""
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def run[C: StrEnum](parser: argparse.ArgumentParser, commands: Mapping[C, Handler],
