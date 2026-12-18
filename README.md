@@ -223,14 +223,17 @@ Create your gallery: an empty folder with `gallery/` and `_incoming/images/` ins
 │   └── ashen-reach/            # or a world, whose description.md says how it looks
 ├── _incoming/images/           # images waiting to be imported
 ├── _originals/                 # originals of images stored in another format
-└── _rejected/                  # rejected images and their prompts
+├── _rejected/                  # rejected images and their prompts
+└── _cache/                     # web copies and thumbnails made by gallery export
 ```
 
 Ask for an image *for the gallery*: **`/gallery:gallery Make a dragon asleep on a hoard of glass for my gallery.`** Only requests that mention the gallery go into it. "Make me a dragon" makes an image with `image-making` and saves it in your Pictures folder; if you like it, ask **`/gallery:gallery Put that dragon in the gallery.`** The agent copies it in, and leaves your file where it is. You can also save an idea to make later.
 
 The agent puts the image in the collection you name, or the one that fits best, and says which. Its prompt sidecar keeps your idea apart from the agent's own creative choices, so you can see what came from you. The image is made as for the library: through the page, with Codex, or several at once to choose from, and the `skimpy` keyword works with the same limits (adult women only, never explicit). When you make an image of a recurring character or place your favorite, the agent offers to write its look into the subject's `description.md`, so later images match. A world's `description.md` says how the world looks.
 
-`gallery view` shows the gallery in your browser, at `http://127.0.0.1:8766/`: the newest images, going by the day each prompt was prepared, the collections, and each subject's images with their prompts. `--rejected` adds the rejected images. `gallery check` reports what the tools can't use, as `book-library check` does for a library, and a `gallery.toml` works as `library.toml` does. There is no publishing command yet; if your gallery's `AGENTS.md` says how to publish it, the agent follows that.
+`gallery view` shows the gallery in your browser, at `http://127.0.0.1:8766/`: the newest images, going by the day each prompt was prepared, the collections, and each subject's images with their prompts. `--rejected` adds the rejected images. `gallery check` reports what the tools can't use, as `book-library check` does for a library, and a `gallery.toml` works as `library.toml` does.
+
+`gallery export <folder>` writes the gallery as a static website, with the same pages as `gallery view`, for any web host, such as GitHub Pages. It has the kept images with their prompts and the descriptions, but no rejected images, nothing waiting, and no buttons; `--palette` picks its colors. A PNG is shown through a WebP web copy, other images as they are, and every image gets a WebP thumbnail; both are cached in `_cache/`, so the next export encodes only new images. Links are relative, so the site works under any path. Exporting again into the same folder updates it: it rewrites only what changed and removes only files it wrote before, and it never touches other files, such as `.git`. If your gallery's `AGENTS.md` says how to publish it, the agent follows that.
 
 ## Where things live
 
@@ -260,14 +263,14 @@ cheshire-skills/
 │   ├── image_catalog/          # what image catalogues share: prompt sidecars; sidecar check, make, import and
 │   │                           # reject; the settings file and storing images as it says; the check's rules
 │   │                           # about images; and view/, the viewer's shell (server, page frame, palettes,
-│   │                           # image parts)
+│   │                           # image parts) and the static export
 │   ├── book_companion/
 │   │   ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
 │   │   ├── search/             # the book-search command
 │   │   ├── convert/            # the book-convert command
 │   │   ├── library/            # the book-library command (the library check, sidecar new, and the other sidecar commands)
 │   │   └── view/               # the book-view command (local notes and image viewer: the library's scan, pages and routes)
-│   └── gallery/                # the gallery command: its sidecar template, sidecar new, check, and view's scan, pages and routes
+│   └── gallery/                # the gallery command: its sidecar template, sidecar new, check, view's scan, pages and routes, and export
 └── tests/
 ```
 

@@ -28,8 +28,9 @@ class Page:
     body: str  # HTML
 
 
-def document(page: Page, palette: Palette, path: str) -> str:
-    """The HTML document for a page; `path` is where the picker returns to."""
+def document(page: Page, palette: Palette, path: str, picker: bool = True) -> str:
+    """The HTML document for a page; `path` is where the picker returns to. A static
+    export has no `picker`, since nothing could receive its form."""
     return f"""<!doctype html>
 <html lang="en" data-palette="{escape(palette.key)}">
 <head>
@@ -44,7 +45,7 @@ def document(page: Page, palette: Palette, path: str) -> str:
 </head>
 <body>
 <main>
-<header class="top">{_crumbs(page.crumbs)}{_picker(palette, path)}</header>
+<header class="top">{_crumbs(page.crumbs)}{_picker(palette, path) if picker else ""}</header>
 {page.body}
 </main>
 </body>

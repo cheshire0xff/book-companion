@@ -16,6 +16,7 @@ from gallery.scan import Gallery, scan
 from image_catalog.view import app
 from image_catalog.view.app import Route, bind, file_response
 from image_catalog.view.layout import Page
+from image_catalog.view.parts import LIVE, View
 from image_catalog.view.scan import Image, link_path
 
 PROGRAM = "gallery view"
@@ -37,16 +38,17 @@ class App(app.App):
         return pages.error_page(status, message)
 
 
-def routes(gallery: Gallery) -> dict[str, Route]:
-    """Every gallery URL path the viewer answers, each with what renders it."""
+def routes(gallery: Gallery, view: View = LIVE) -> dict[str, Route]:
+    """Every gallery URL path the viewer answers, each with what renders it; a page's
+    path ends with /. A static export renders the pages through its own `view`."""
     root = gallery.root
-    table: dict[str, Route] = {"/": lambda: pages.home_page(gallery)}
+    table: dict[str, Route] = {"/": bind(pages.home_page, gallery, view)}
     for collection in gallery.collections:
         table[link_path(root, collection.path, directory=True)] = bind(
-            pages.collection_page, gallery, collection)
+            pages.collection_page, gallery, collection, view)
         for subject in collection.subjects:
             table[link_path(root, subject.path, directory=True)] = bind(
-                pages.subject_page, gallery, collection, subject)
+                pages.subject_page, gallery, collection, subject, view)
             for image in subject.images:
                 table[link_path(root, image.path)] = bind(file_response, image.path)
     for rejected in gallery.rejected or []:

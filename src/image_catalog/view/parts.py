@@ -7,6 +7,8 @@ HTML disabled, so a note can never inject markup or scripts.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -28,6 +30,24 @@ REJECTION_LABELS = {  # its fields that the page shows, and what it calls them
 }
 
 
+def _same(path: Path) -> Path:
+    return path
+
+
+@dataclass(frozen=True)
+class View:
+    """What differs between the live viewer and a static export of it: whether pages have
+    what only the live viewer can use (favorite buttons, prompts waiting for an image), and
+    which file shows an image at full size and as a thumbnail."""
+
+    live: bool = True
+    full: Callable[[Path], Path] = _same  # the file shown at full size, in the catalogue
+    thumb: Callable[[Path], Path] = _same  # the file shown as a thumbnail
+
+
+LIVE = View()
+
+
 def render_markdown(text: str) -> str:
     html: str = _MARKDOWN.render(text)  # typed Any: the renderer is pluggable
     return html
@@ -35,10 +55,11 @@ def render_markdown(text: str) -> str:
 
 def images_and_description(root: Path, name: str, images: list[Image], favorite: str | None,
                            description: Path | None, pending: list[Path],
-                           missing: str | None = "No description yet.") -> str:
+                           missing: str | None = "No description yet.",
+                           view: View = LIVE) -> str:
     """A folder's images, each with its prompt and favorite button, beside its description,
     then the prompts still waiting for an image. Without a description, `missing` says so,
-    unless it is None."""
+    unless it is None. Only a live `view` has the buttons and the waiting prompts."""
     figures = []
     for image in images:
         prompt = ""
@@ -46,10 +67,11 @@ def images_and_description(root: Path, name: str, images: list[Image], favorite:
             prompt = (f'<details class="prompt"><summary>Prompt</summary>'
                       f'<div class="prose">{render_markdown(read_text(image.prompt))}</div>'
                       f"</details>")
-        link = href(root, image.path)
+        link = href(root, view.full(image.path))
+        button = favorite_button(root, favorite, image) if view.live else ""
         figures.append(f'<figure><a href="{link}"><img src="{link}" alt="{escape(name)}">'
                        f"</a><figcaption>{escape(image.path.name)}</figcaption>"
-                       f"{favorite_button(root, favorite, image)}{prompt}</figure>")
+                       f"{button}{prompt}</figure>")
     if description is not None:
         text = without_title(read_text(description))
         shown = f'<div class="prose">{render_markdown(text)}</div>'
@@ -62,7 +84,7 @@ def images_and_description(root: Path, name: str, images: list[Image], favorite:
                f"<div>{shown}</div></div>"]
     else:
         out = [f'<div class="entity">{shown}</div>']
-    if pending:
+    if pending and view.live:
         out.append("<h2>Prompts waiting for an image</h2>")
         for path in pending:
             out.append(f'<details class="prompt"><summary>{escape(path.name)}</summary>'
@@ -102,11 +124,12 @@ def rejected_figure(root: Path, image: Image, name: str) -> str:
             f'loading="lazy"></a><figcaption>{caption}</figcaption>{details}</figure>')
 
 
-def thumb(root: Path, images: list[Image], name: str, css: str = "thumb") -> str:
+def thumb(root: Path, images: list[Image], name: str, css: str = "thumb",
+          view: View = LIVE) -> str:
     """The first image as a thumbnail, or the name's first letter if there is none."""
     if not images:
         return f'<div class="{css} empty" aria-hidden="true">{escape(name[:1])}</div>'
-    return (f'<img class="{css}" src="{href(root, images[0].path)}" '
+    return (f'<img class="{css}" src="{href(root, view.thumb(images[0].path))}" '
             f'alt="{escape(name)}" loading="lazy">')
 
 

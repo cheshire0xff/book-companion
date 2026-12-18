@@ -21,7 +21,7 @@ from gallery.scan import (
 )
 from image_catalog.view import parts
 from image_catalog.view.layout import Crumb, Page
-from image_catalog.view.parts import count, render_markdown, without_title
+from image_catalog.view.parts import LIVE, View, count, render_markdown, without_title
 from image_catalog.view.scan import Image, read_text
 
 NEWEST = 12  # how many of the newest images the home page shows
@@ -29,42 +29,44 @@ HOME = Crumb("Gallery", "/")
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 
 
-def home_page(gallery: Gallery) -> Page:
+def home_page(gallery: Gallery, view: View = LIVE) -> Page:
     crumbs = (Crumb("Gallery"),)
     if not gallery.collections:
-        body = ('<h1>Gallery</h1><p class="muted">Nothing here yet. Ask the gallery skill '
-                "for an image, then reload this page.</p>")
+        hint = (" Ask the gallery skill for an image, then reload this page."
+                if view.live else "")
+        body = f'<h1>Gallery</h1><p class="muted">Nothing here yet.{hint}</p>'
         return Page("Gallery", crumbs, body + _rejected_section(gallery))
     out = ["<h1>Gallery</h1>"]
     if newest := gallery.newest(NEWEST):
-        cards = [_card(gallery, subject.path, [image], subject.name, collection.name)
+        cards = [_card(gallery, subject.path, [image], subject.name, collection.name, view)
                  for collection, subject, image in newest]
         out.append(f'<h2>Newest</h2><div class="grid">{"".join(cards)}</div>')
-    cards = [_collection_card(gallery, collection, _counts(collection))
+    cards = [_collection_card(gallery, collection, _counts(collection), view)
              for collection in gallery.collections]
     out.append(f'<h2>Collections</h2><div class="grid" style="--min: 320px">'
                f'{"".join(cards)}</div>')
     return Page("Gallery", crumbs, "".join(out) + _rejected_section(gallery))
 
 
-def collection_page(gallery: Gallery, collection: Collection) -> Page:
+def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE) -> Page:
     out = [f"<h1>{escape(collection.name)}</h1>",
            f'<p class="byline">{escape(" · ".join(_counts(collection)))}</p>']
     if collection.description is not None:
         text = without_title(read_text(collection.description))
         out.append(f'<div class="prose">{render_markdown(text)}</div>')
-    out.append(_subjects(gallery, collection.subjects))
+    out.append(_subjects(gallery, collection.subjects, view))
     return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), "".join(out))
 
 
-def subject_page(gallery: Gallery, collection: Collection, subject: Subject) -> Page:
+def subject_page(gallery: Gallery, collection: Collection, subject: Subject,
+                 view: View = LIVE) -> Page:
     out = [f"<h1>{escape(subject.name)}</h1>",
            f'<p class="byline">{escape(collection.name)}</p>',
            _rejected_link(gallery, subject),
            "" if subject.images else '<p class="muted">No images yet.</p>',
            parts.images_and_description(gallery.root, subject.name, subject.images,
                                         subject.favorite, subject.description,
-                                        subject.pending, missing=None)]
+                                        subject.pending, missing=None, view=view)]
     crumbs = (HOME, Crumb(collection.name, _url(gallery, collection.path)),
               Crumb(subject.name))
     return Page(f"{subject.name} · {collection.name}", crumbs, "".join(out))
@@ -108,8 +110,9 @@ def _counts(collection: Collection | RejectedCollection) -> list[str]:
 
 
 def _collection_card(gallery: Gallery, collection: Collection | RejectedCollection,
-                     counts: list[str]) -> str:
-    strip = "".join(parts.thumb(gallery.root, subject.images, subject.name, css="")
+                     counts: list[str], view: View = LIVE) -> str:
+    strip = "".join(parts.thumb(gallery.root, subject.images, subject.name, css="",
+                                view=view)
                     for subject in collection.subjects if subject.images)
     return (f'<a class="card series-card" href="{_href(gallery, collection.path)}">'
             f"<h2>{escape(collection.name)}</h2>"
@@ -118,15 +121,16 @@ def _collection_card(gallery: Gallery, collection: Collection | RejectedCollecti
 
 
 def _card(gallery: Gallery, folder: Path, images: list[Image], name: str,
-          detail: str) -> str:
+          detail: str, view: View = LIVE) -> str:
     """A card that links to a folder's page, with the first image as its thumbnail."""
     return (f'<a class="card" href="{_href(gallery, folder)}">'
-            f"{parts.thumb(gallery.root, images, name)}"
+            f"{parts.thumb(gallery.root, images, name, view=view)}"
             f'<div class="body"><div class="name">{escape(name)}</div>'
             f'<div class="muted">{escape(detail)}</div></div></a>')
 
 
-def _subjects(gallery: Gallery, subjects: Sequence[Subject | RejectedSubject]) -> str:
+def _subjects(gallery: Gallery, subjects: Sequence[Subject | RejectedSubject],
+              view: View = LIVE) -> str:
     if not subjects:
         return '<p class="muted">No subjects yet.</p>'
     cards = []
@@ -135,7 +139,8 @@ def _subjects(gallery: Gallery, subjects: Sequence[Subject | RejectedSubject]) -
             detail = count(len(subject.images), "rejected image")
         else:
             detail = count(len(subject.images), "image") if subject.images else "no images"
-        cards.append(_card(gallery, subject.path, subject.images, subject.name, detail))
+        cards.append(_card(gallery, subject.path, subject.images, subject.name, detail,
+                           view))
     return (f'<h2>Subjects <span class="muted">({len(subjects)})</span></h2>'
             f'<div class="grid">{"".join(cards)}</div>')
 

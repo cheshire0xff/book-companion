@@ -29,13 +29,14 @@ A gallery holds images the user makes from their own ideas, grouped into collect
 │               └── <name>-v01.prompt.md
 ├── _incoming/images/               # images waiting to be imported
 ├── _originals/                     # originals of images the tools stored in another format
+├── _cache/                         # web copies and thumbnails made by gallery export
 └── _rejected/                      # rejected images and their prompts
 ```
 
 - **Collections.** Use the collection the user names. Otherwise pick the one that fits best, and start a new theme only when none does. Say which you chose, so they can change it.
 - **Subjects.** A new image of something already in the gallery goes to that subject, as a new version. A new idea gets a new subject. Name folders with lowercase, hyphen-separated slugs, such as `ember-wyrm`. `gallery sidecar new` creates a missing collection or subject.
 - **Descriptions** are optional. They hold only what the user decided, so that later images match (section 6). A one-off subject doesn't need one.
-- **The commands** are `gallery` (the check, prompt sidecars, and `gallery view`, the user's local viewer) and `image-tools`, from the cheshire-skills package. If one isn't found, tell the user. Offer to install the package with `uv tool install git+https://github.com/cheshire0xff/cheshire-skills`, and run that only once they agree. If `gallery` is installed but doesn't know something this skill uses, ask the user to update it the same way. Don't modify the tools.
+- **The commands** are `gallery` (the check, prompt sidecars, `gallery view`, the user's local viewer, and `gallery export`, the static website) and `image-tools`, from the cheshire-skills package. If one isn't found, tell the user. Offer to install the package with `uv tool install git+https://github.com/cheshire0xff/cheshire-skills`, and run that only once they agree. If `gallery` is installed but doesn't know something this skill uses, ask the user to update it the same way. Don't modify the tools.
 - **File safety.** Never overwrite a file. Don't delete images, prompts or descriptions unless the user asks. Never move or delete the user's own files outside the gallery, or Codex's originals. Only the commands write to `_originals/`; don't use it as a source, and don't move, edit or delete its files unless the user asks. Open `_rejected/` only to save a rejected image, or when the user asks about rejected images (section 5).
 
 **`gallery check`** walks the whole gallery and reports, one line each, what the tools and skills can't use, with its path and what to do about it. Run it after importing or adding an image, or moving files. Resolve or report errors. Mention warnings, and don't rename or move anything because of one without asking. Waiting lines are not problems: images in `_incoming/` and prompts whose images aren't made yet. `gallery check --help` lists every rule.
@@ -198,4 +199,8 @@ gallery sidecar reject <sidecar>
 
 ## 7. Publishing
 
-Publish only as the gallery's `AGENTS.md` says, and put nothing online without the user's OK. Without one, tell the user that `gallery view` shows the gallery on this computer, and ask how they'd like to share it.
+Publish only as the gallery's `AGENTS.md` says, and put nothing online without the user's OK.
+
+Without one, tell the user that `gallery view` shows the gallery on this computer, and offer `gallery export <folder>`. It writes the gallery as a static website that any web host can serve: the kept images with their prompts, and the descriptions, without rejected images, anything waiting, or the viewer's buttons. Ask which folder, and don't put it inside `gallery/`. Where it goes online, and how, is the user's choice. `gallery export --help` says what it publishes and how exporting again into the same folder works.
+
+After an export, give the user its summary: how many pages and images it has, and how many files were written and removed.
