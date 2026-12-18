@@ -9,6 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
+import pytest
 from PIL import Image as Picture
 
 from book_companion.view.app import App as BookApp
@@ -17,8 +18,9 @@ from helpers import gallery_sidecar, write
 from image_catalog.view import assets
 from image_catalog.view.app import App
 from image_catalog.view.layouts import Layout
-from image_catalog.view.layouts.cinema import SHELF
+from image_catalog.view.layouts.cinema import POSTER, SHELF, _poster
 from image_catalog.view.layouts.wall import ROW
+from image_catalog.view.model import Picture as Shown
 from image_catalog.view.parts import backdrop
 from image_catalog.view.scan import Image
 from image_catalog.view.themes import PALETTES, Mode, palette_or_default
@@ -130,6 +132,30 @@ def test_the_gallery_home_opens_on_the_newest_work() -> None:
     assert (f'<a class="button primary" href="{MEGA}ring-foundry/pics/ring-foundry-v02/">'
             "View the work") in hero
     assert '<figure class="poster" style="--ar: 1.5000">' in hero
+
+
+def cinema_css() -> str:
+    css = dict(assets.every())["style.css"].decode("utf-8")
+    return css[css.index("/* ===== Cinema"):]
+
+
+@pytest.mark.parametrize(("size", "drawn"), [((960, 640), POSTER), ((640, 960), 373)])
+def test_the_featured_picture_asks_for_the_width_it_is_drawn_at(
+        size: tuple[int, int], drawn: int) -> None:
+    """In an export, where a thumbnail is a file of its own, the browser picks the
+    thumbnail or the full file by `sizes`: it must be the width the stylesheet draws."""
+    shown = Shown("full.webp", "thumb.webp", "", *size, thumb_width=480)
+    assert f'sizes="(max-width: 700px) 100vw, {drawn}px"' in _poster(shown, "A work")
+    poster = re.findall(r'\[data-layout="cinema"\] \.poster \{([^}]*)\}', cinema_css())[0]
+    assert f"width: min(100%, calc(var(--ar) * {POSTER}px), {POSTER}px)" in poster
+
+
+def test_the_header_menus_may_reach_past_a_short_page() -> None:
+    """Cinema keeps anything from widening the page, but must not cut off the header's
+    menus at the end of a page shorter than they are, such as an error page."""
+    site = re.findall(r'\[data-layout="cinema"\] \.site \{([^}]*)\}', cinema_css())[0]
+    assert site.strip() == "overflow-x: clip;"
+    assert not re.search(r"\.site\s*\{[^}]*overflow(-y)?:\s*(clip|hidden)", cinema_css())
 
 
 def test_a_shelf_shows_its_first_cards_in_their_own_shapes() -> None:

@@ -643,7 +643,8 @@ details.section > .prose > :first-child { margin-top: 0; }
   --ghost-line: color-mix(in srgb, var(--text) 20%, transparent);
 }
 [data-layout="cinema"] body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
-[data-layout="cinema"] .site { overflow: clip; } /* a backdrop reaches up past the page's top */
+/* Nothing may widen the page; but down, the header's menus may reach past a short page */
+[data-layout="cinema"] .site { overflow-x: clip; }
 [data-layout="cinema"] main a { color: var(--text); text-underline-offset: 5px; }
 [data-layout="cinema"] .display { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; }
 [data-layout="cinema"] .kicker {

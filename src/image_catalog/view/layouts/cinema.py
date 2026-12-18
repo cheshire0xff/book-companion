@@ -46,7 +46,7 @@ SHELF = 20  # how many cards a shelf on a home page shows, at most
 HOME_HEIGHT = 260  # pixels: how tall the cards on a home page's shelves are
 LISTING_HEIGHT = 220  # on a collection's or series' page, and every image's
 NEARBY_HEIGHT = 180  # the works near the one a page shows
-POSTER_WIDTH = 440  # the featured picture's width, at most
+POSTER = 560  # pixels: the featured picture fits in a square this wide, as .poster in style.css
 
 
 def render(page: Page, chrome: Chrome) -> str:
@@ -76,7 +76,8 @@ def _poster(picture: Picture | None, name: str, url: str = "", caption: str = ""
             small: bool = True) -> str:
     """A picture large, over a halo of its own colors; its first letter if there is none."""
     if picture is not None:
-        shown = picture_html(picture, sizes=f"(max-width: 700px) 100vw, {POSTER_WIDTH}px",
+        width = round(min(picture.ratio, 1) * POSTER)  # as wide as it is drawn
+        shown = picture_html(picture, sizes=f"(max-width: 700px) 100vw, {width}px",
                              small=small, lazy=False)
         halo = (f'<img class="halo" src="{escape(picture.thumb)}" alt="" '
                 'aria-hidden="true">')
