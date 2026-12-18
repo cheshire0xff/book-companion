@@ -214,6 +214,10 @@ def test_the_check_reports_what_the_tools_cant_use(root: Path) -> None:
     write(root / "_incoming" / "images" / "night-heron-v01.png", "image")
     write(root / "_incoming" / "images" / "readme.txt", "notes")
     write(root / "_incoming" / "loose.png", "image")
+    (root / "gallery" / "dragons" / "night-heron" / "pics").mkdir(parents=True)
+    write(root / "gallery" / "dragons" / "hidden-only" / "pics" / ".DS_Store", "")
+    (root / "gallery" / "dragons" / "no-pics").mkdir()
+    write(root / "gallery" / "dragons" / "drafts-only" / "old" / "pics" / "a.png", "image")
     assert problems(root) == {
         PENDING,
         (Code.IMAGE_WITHOUT_PROMPT, f"{WYRM}/pics/ember-wyrm-v09.png"),
@@ -225,6 +229,10 @@ def test_the_check_reports_what_the_tools_cant_use(root: Path) -> None:
         (Code.MISPLACED_PICS, "gallery/pics"),
         (Code.MISPLACED_PICS, f"{WYRM}/refs/pics"),
         (Code.MISPLACED_PICS, f"{WYRM}/old/drafts/pics"),
+        (Code.EMPTY_SUBJECT, "gallery/dragons/night-heron"),
+        (Code.EMPTY_SUBJECT, "gallery/dragons/hidden-only"),
+        (Code.EMPTY_SUBJECT, "gallery/dragons/no-pics"),
+        (Code.MISPLACED_PICS, "gallery/dragons/drafts-only/old/pics"),  # not empty
         (Code.INCOMING, "_incoming/images/night-heron-v01.png"),
         (Code.STRAY_FILE, "_incoming/images/readme.txt"),
         (Code.STRAY_FILE, "_incoming/loose.png"),
@@ -236,6 +244,7 @@ def test_the_check_reports_what_the_tools_cant_use(root: Path) -> None:
     assert found["gallery/fleet/Night Heron"].fix == "Rename it night-heron, if the user agrees."
     assert found["_incoming/loose.png"].problem == "_incoming/ holds only images/."
     assert found["_incoming/loose.png"].fix == "Move images into _incoming/images/."
+    assert found["gallery/dragons/night-heron"].fix == "Delete the folder, if the user agrees."
 
 
 def test_the_command_prints_the_report(root: Path, capsys: Capture,
