@@ -19,7 +19,7 @@ from image_catalog.view import assets
 from image_catalog.view.app import App
 from image_catalog.view.frame import LAYOUT_PATH
 from image_catalog.view.layouts import BUILT, DEFAULT, Layout, find_layout
-from image_catalog.view.scan import image_size
+from image_catalog.view.scan import ORIENTATION, image_size
 from image_catalog.view.web import Request, Response
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -162,6 +162,37 @@ FORMATS = ["PNG", "JPEG", "WEBP"] + (["AVIF"] if features.check("avif") else [])
 def test_image_sizes_come_from_the_header(tmp_path: Path, kind: str) -> None:
     path = tmp_path / f"picture.{kind.lower()}"
     Image.new("RGB", (64, 40)).save(path, kind)
+    assert image_size(path) == (64, 40)
+
+
+def turned(path: Path, kind: str, orientation: int | bytes) -> Path:
+    """A 64 by 40 picture whose EXIF orientation is `orientation`, or a damaged EXIF."""
+    exif = Image.Exif()
+    exif[ORIENTATION] = orientation
+    data = orientation if isinstance(orientation, bytes) else exif.tobytes()
+    Image.new("RGB", (64, 40)).save(path, kind, exif=data)
+    return path
+
+
+@pytest.mark.parametrize("kind", [kind for kind in FORMATS if kind != "WEBP"])
+@pytest.mark.parametrize(("orientation", "size"), [(3, (64, 40)), (6, (40, 64)),
+                                                    (8, (40, 64))])
+def test_an_image_turned_by_its_exif_has_the_size_it_is_shown_at(
+        tmp_path: Path, kind: str, orientation: int, size: tuple[int, int]) -> None:
+    path = turned(tmp_path / f"picture.{kind.lower()}", kind, orientation)
+    assert image_size(path) == size
+
+
+def test_browsers_show_a_webp_as_stored_whatever_its_exif_says(tmp_path: Path) -> None:
+    path = turned(tmp_path / "picture.webp", "WEBP", 6)
+    with Image.open(path) as opened:
+        assert opened.getexif().get(ORIENTATION) == 6
+    assert image_size(path) == (64, 40)
+
+
+@pytest.mark.parametrize("kind", ["PNG", "JPEG"])  # Pillow writes no damaged EXIF to AVIF
+def test_a_damaged_exif_shows_the_image_as_stored(tmp_path: Path, kind: str) -> None:
+    path = turned(tmp_path / f"picture.{kind.lower()}", kind, b"Exif\x00\x00not a TIFF")
     assert image_size(path) == (64, 40)
 
 

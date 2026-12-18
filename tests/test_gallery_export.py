@@ -3,6 +3,7 @@ an AVIF and a 16-bit greyscale PNG added."""
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 from pathlib import Path
@@ -10,12 +11,14 @@ from pathlib import Path
 import pytest
 from PIL import Image, features
 
+import image_catalog.view.export as static_export
 from gallery.cli import main
 from gallery.export import export
 from helpers import gallery_sidecar, write
 from image_catalog.errors import CatalogError
-from image_catalog.view.export import MANIFEST, THUMB_WIDTH, relative_url
+from image_catalog.view.export import MANIFEST, THUMB_QUALITY, THUMB_WIDTH, relative_url
 from image_catalog.view.layouts import BUILT, Layout
+from image_catalog.view.scan import ORIENTATION
 from image_catalog.view.themes import find_palette, palette_or_default
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "gallery"
@@ -127,6 +130,33 @@ def test_a_png_gets_a_web_copy_and_other_images_stay_as_they_are(root: Path,
             assert thumb.size == (THUMB_WIDTH, 320)
 
 
+def test_an_image_turned_by_its_exif_is_published_turned(root: Path, out: Path) -> None:
+    """Browsers show it as its EXIF orientation says, so its copies are turned the same."""
+    png = root / WYRM / "pics" / "ember-wyrm-v01.png"
+    picture = Image.new("RGB", (960, 640), (0, 0, 255))
+    picture.paste((255, 0, 0), (0, 0, 480, 320))  # its top left quarter
+    exif = Image.Exif()
+    exif[ORIENTATION] = 6  # shown turned a quarter clockwise
+    picture.save(png, exif=exif.tobytes())
+    digest = hashlib.sha256(png.read_bytes()).hexdigest()
+    stale = root / "_cache" / f"{digest}-thumb{THUMB_WIDTH}-q{THUMB_QUALITY}.webp"
+    stale.parent.mkdir()
+    Image.new("RGB", (THUMB_WIDTH, 320)).save(stale)  # made before copies were turned
+    export(root, out, PALETTE)
+    pics = out / WYRM / "pics"
+    with Image.open(pics / "ember-wyrm-v01.web.webp") as web:
+        assert web.size == (640, 960)
+    with Image.open(pics / "ember-wyrm-v01.thumb.webp") as thumb:
+        assert thumb.size == (THUMB_WIDTH, 720)
+        rgb = thumb.convert("RGB")
+        top_left, top_right = rgb.getpixel((10, 10)), rgb.getpixel((THUMB_WIDTH - 10, 10))
+    assert isinstance(top_left, tuple) and isinstance(top_right, tuple)
+    assert top_left[2] > 200 > top_left[0] and top_right[0] > 200 > top_right[2]
+    html = (out / "wall" / WYRM / "pics" / "ember-wyrm-v01" / "index.html").read_text(
+        encoding="utf-8")
+    assert 'width="640" height="960"' in html
+
+
 def test_a_16_bit_greyscale_png_is_published_as_it_is(root: Path, out: Path) -> None:
     """Converting it would clip it to white, so it gets neither a web copy nor a thumbnail."""
     export(root, out, PALETTE)
@@ -180,11 +210,37 @@ def test_a_file_the_export_didnt_write_is_never_overwritten(root: Path, out: Pat
 
 def test_a_manifest_never_reaches_outside_the_folder(root: Path, out: Path,
                                                      tmp_path: Path) -> None:
-    write(tmp_path / "victim.txt", "keep")
+    victims = [write(tmp_path / f"{name}.txt", "keep")
+               for name in ("parent", "absolute", "backslash")]
     write(out / ".git" / "config", "[core]\n")
-    write(out / MANIFEST, "../victim.txt\n.git/config\n")
+    lines = ["../parent.txt", "wall/../../parent.txt", victims[1].as_posix(),
+             "..\\backslash.txt", ".git/config", ".GIT/config", "./.git/config",
+             "wall/\0/index.html"]
+    write(out / MANIFEST, "".join(f"{line}\n" for line in lines))
     export(root, out, PALETTE)
-    assert (tmp_path / "victim.txt").is_file() and (out / ".git" / "config").is_file()
+    assert all(victim.is_file() for victim in victims)
+    assert (out / ".git" / "config").is_file()
+
+
+def test_an_export_that_fails_partway_says_so_and_the_next_one_finishes_it(
+        root: Path, out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    put = static_export._put
+    written: list[Path] = []
+
+    def full_disk_on_the_fifth(target: Path, source: bytes | Path) -> None:
+        written.append(target)
+        if len(written) == 5:
+            raise OSError("No space left on device")
+        put(target, source)
+
+    monkeypatch.setattr(static_export, "_put", full_disk_on_the_fifth)
+    with pytest.raises(CatalogError, match="No space left on device"):
+        export(root, out, PALETTE)
+    assert exported(out)  # some of it was written
+    monkeypatch.undo()
+    export(root, out, PALETTE)
+    assert set(pages(out)) == {"index.html"} | {f"{layout}/{page}index.html"
+                                                for layout in BUILT for page in PAGES}
 
 
 @pytest.mark.parametrize("inside", [".", "gallery", "gallery/dragons", "_rejected/x",

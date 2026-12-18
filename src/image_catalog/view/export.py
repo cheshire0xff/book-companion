@@ -17,6 +17,9 @@ no prompts waiting for an image) and which file shows each image:
   nothing is compressed twice and the site stays small;
 - as a thumbnail, a WebP copy THUMB_WIDTH pixels wide.
 
+Both copies are turned upright as the image's orientation says, as browsers show the image
+itself, since a WebP copy carries no orientation of its own.
+
 Web copies and thumbnails are cached in the catalogue's _cache/ by the image's content, so
 an export encodes only new images. A PNG that converting would damage (an animated one,
 or 16-bit greyscale) is published as it is, without a thumbnail.
@@ -24,7 +27,9 @@ or 16-bit greyscale) is published as it is, without a thumbnail.
 Exporting again into the same folder replaces the export's own earlier output: the folder's
 MANIFEST lists what it wrote, files that are already the same are left alone, and only
 files it wrote before and no longer produces are removed. It never touches any other file,
-or .git, and refuses to overwrite a file it didn't write.
+or .git, and refuses to overwrite a file it didn't write. An export that stops partway,
+such as on a full disk, has already listed what it was going to write, so exporting again
+finishes it.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ import os
 import posixpath
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
@@ -50,6 +56,7 @@ from image_catalog.view.frame import document
 from image_catalog.view.layouts import BUILT, DEFAULT, Layout
 from image_catalog.view.model import Page
 from image_catalog.view.parts import View
+from image_catalog.view.scan import TURNS, image_orientation, orientation
 from image_catalog.view.themes import Palette
 
 MANIFEST = ".export-manifest"
@@ -131,18 +138,23 @@ class Export:
                                    "written. Export into an empty folder, or one an export "
                                    "wrote.")
         written = unchanged = 0
-        for path, source in sorted(self._files.items()):
-            if _same(self.out / path, source):
-                unchanged += 1
-            else:
-                _put(self.out / path, source)
-                written += 1
-        stale = sorted(earlier - self._files.keys())
-        for path in stale:
-            (self.out / path).unlink(missing_ok=True)
-            _remove_empty_folders((self.out / path).parent, self.out)
-        manifest = "".join(f"{path}\n" for path in sorted(self._files))
-        _put(self.out / MANIFEST, manifest.encode("utf-8"))
+        try:
+            if self._files.keys() - earlier:  # if it stops partway, they are still its own
+                self._write_manifest(earlier | self._files.keys())
+            for path, source in sorted(self._files.items()):
+                if _same(self.out / path, source):
+                    unchanged += 1
+                else:
+                    _put(self.out / path, source)
+                    written += 1
+            stale = sorted(earlier - self._files.keys())
+            for path in stale:
+                (self.out / path).unlink(missing_ok=True)
+                _remove_empty_folders((self.out / path).parent, self.out)
+            self._write_manifest(self._files.keys())
+        except OSError as error:
+            raise CatalogError(f"The export into {self.out} stopped partway: {error}. Export "
+                               "again to finish it.") from error
         return Summary(self._pages, len(BUILT), len(self._published), written, unchanged,
                        len(stale), self._encoded)
 
@@ -163,13 +175,16 @@ class Export:
         full: tuple[PurePosixPath, Source] = (relative, image)
         thumb = full
         if self._convertible(image):
+            # A turned image's copies have names of their own: earlier exports cached them
+            # as stored.
+            upright = "-upright" if image_orientation(image) != 1 else ""
             if image.suffix.lower() in WEB_COPIED:
                 full = (relative.with_name(image.stem + WEB_SUFFIX),
-                        self._cached(image, f"{digest}-web-q{WEB_QUALITY}.webp", None,
+                        self._cached(image, f"{digest}{upright}-web-q{WEB_QUALITY}.webp", None,
                                      WEB_QUALITY))
             thumb = (relative.with_name(image.stem + THUMB_SUFFIX),
-                     self._cached(image, f"{digest}-thumb{THUMB_WIDTH}-q{THUMB_QUALITY}.webp",
-                                  THUMB_WIDTH, THUMB_QUALITY))
+                     self._cached(image, f"{digest}{upright}-thumb{THUMB_WIDTH}"
+                                  f"-q{THUMB_QUALITY}.webp", THUMB_WIDTH, THUMB_QUALITY))
         for path, source in (full, thumb):
             self._add(path, source)
         published = _Published(self.root / full[0], self.root / thumb[0])
@@ -186,26 +201,32 @@ class Export:
             raise CatalogError(f"{image} can't be read as an image: {error}") from error
 
     def _cached(self, image: Path, name: str, width: int | None, quality: int) -> Path:
-        """The WebP copy of `image` in the cache, made now if it isn't there: at most
-        `width` pixels wide, or full size."""
+        """The WebP copy of `image` in the cache, made now if it isn't there: upright, and
+        at most `width` pixels wide, or full size."""
         cache = self.root / CACHE
         cached = cache / name
         if cached.is_file():
             return cached
-        if not cache.is_dir():
-            cache.mkdir()
-            (cache / ".gitignore").write_text(CACHE_IGNORE, encoding="utf-8")
         try:
             with Pillow.open(image) as opened:
                 opened.seek(0)  # an animated GIF's thumbnail is its first frame
+                turn = TURNS.get(orientation(opened))
                 picture = opened.convert("RGBA" if opened.has_transparency_data else "RGB")
         except OSError as error:
             raise CatalogError(f"{image} can't be read as an image: {error}") from error
+        if turn is not None:
+            picture = picture.transpose(turn)
         if width is not None:
             picture.thumbnail((width, picture.height), Pillow.Resampling.LANCZOS)
         temporary = cached.with_name(cached.name + ".tmp")
-        picture.save(temporary, "WEBP", quality=quality)
-        os.replace(temporary, cached)
+        try:
+            if not cache.is_dir():
+                cache.mkdir()
+                (cache / ".gitignore").write_text(CACHE_IGNORE, encoding="utf-8")
+            picture.save(temporary, "WEBP", quality=quality)
+            os.replace(temporary, cached)
+        except OSError as error:
+            raise CatalogError(f"{cached} can't be written: {error}") from error
         self._encoded += 1
         return cached
 
@@ -224,10 +245,24 @@ class Export:
             lines = (self.out / MANIFEST).read_text(encoding="utf-8").splitlines()
         except FileNotFoundError:
             return set()
-        paths = {PurePosixPath(line) for line in lines if line.strip()}
-        return {path for path in paths
-                if not path.is_absolute() and ".." not in path.parts
-                and path.parts[0] not in (".git", MANIFEST)}
+        except (OSError, UnicodeDecodeError) as error:
+            raise CatalogError(f"{self.out / MANIFEST} can't be read: {error}") from error
+        paths = set()
+        for line in lines:
+            path = PurePosixPath(line)
+            if not line.strip() or "\0" in line or path.is_absolute() or ".." in path.parts:
+                continue
+            # As this system reads it: on Windows, C:/x and ..\x are outside the folder.
+            target = Path(os.path.normpath(self.out / line))
+            if target == self.out or not target.is_relative_to(self.out):
+                continue
+            inside = PurePosixPath(target.relative_to(self.out).as_posix())
+            if inside.parts[0].casefold() not in (".git", MANIFEST):
+                paths.add(inside)
+        return paths
+
+    def _write_manifest(self, paths: Iterable[PurePosixPath]) -> None:
+        _put(self.out / MANIFEST, "".join(f"{path}\n" for path in sorted(paths)).encode("utf-8"))
 
 
 def _check_out(root: Path, out: Path, catalog: Catalog) -> None:
