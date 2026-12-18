@@ -1,4 +1,4 @@
-"""The Cinema layout: dark until the viewer chooses, a hero over each picture's own colors,
+"""The Cinema layout: dark until the viewer chooses, a hero with its picture large,
 shelves of cards
 that keep their pictures' shapes, and a work page with its versions, prompt and the works
 near it."""
@@ -87,22 +87,20 @@ def rgb(color: str) -> tuple[int, int, int]:
 
 
 def test_hero_text_is_readable_over_any_picture() -> None:
-    """A hero's words, and the pills and buttons under them, sit on the picture under a scrim
-    of the page's background. Over the picture least like the text (white in dark mode,
-    black in light mode), it must still give every palette's text 4.5:1."""
+    """A listing's words, and the pills and buttons under them, sit on its backdrop under a
+    scrim of the page's background. Over the picture least like the text (white in dark
+    mode, black in light mode), it must still give every palette's text 4.5:1."""
     css = dict(assets.every())["style.css"].decode("utf-8")
     cinema = css[css.index("/* ===== Cinema"):]
     mix = r"color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\)"
     ghost = float(re.findall(r"--ghost: color-mix\(in srgb, var\(--text\) (\d+)%", cinema)[0])
-    glow = re.findall(r"\.glow::after\s*\{([^}]*)\}", cinema)[0]
     behind = [found for found in re.findall(r"\.backdrop::after\s*\{([^}]*)\}", cinema)
               if "var(--reach)" in found][0]
     narrow = re.findall(r"@media \(max-width: 1200px\)\s*\{[^{]*\{([^}]*)\}", cinema)[0]
     words = float(re.findall(mix + r" 55%", behind)[0])  # where the text is
     band = float(re.findall(mix + r" var\(--reach\)", behind)[0])
     edge = float(re.findall(mix + r" 100%", behind)[0])
-    scrims = {"glow": float(re.findall(mix, glow)[0]), "backdrop": words,
-              "header": 100 - (100 - band) * (100 - edge) / 100,
+    scrims = {"backdrop": words, "header": 100 - (100 - band) * (100 - edge) / 100,
               "narrow backdrop": float(re.findall(mix, narrow)[0])}
     for palette in PALETTES:
         for mode, colors, picture in (("dark", palette.dark, 255), ("light", palette.light, 0)):
@@ -121,11 +119,10 @@ def test_hero_text_is_readable_over_any_picture() -> None:
 # Home pages
 
 
-def test_the_gallery_home_opens_on_the_newest_work_over_its_glow() -> None:
+def test_the_gallery_home_opens_on_the_newest_work() -> None:
     hero = part(page(gallery(), "/"), '<section class="hero home"', "</section>")
     assert 'aria-label="Newest work"' in hero
-    assert (f'<div class="glow" aria-hidden="true"><img src="{MEGA}ring-foundry/pics/'
-            'ring-foundry-v02.jpg" alt=""></div>') in hero
+    assert 'class="backdrop"' not in hero  # its picture is beside its words, not behind
     assert '<h2 class="display">Ring Foundry</h2>' in hero
     assert ('<dl class="meta"><div><dt>Collection</dt><dd>Megastructures</dd></div>'
             "<div><dt>Prepared</dt><dd>10 December 2026</dd></div>"
@@ -198,19 +195,17 @@ def test_a_collection_opens_over_its_newest_wide_picture() -> None:
     assert '<div class="reel wrap" style="--h: 220px">' in listed and "shelf-head" not in listed
 
 
-def test_a_series_with_only_tall_pictures_opens_over_a_glow() -> None:
+def test_a_series_with_only_tall_pictures_has_no_backdrop() -> None:
     html = page(library(), LANTERNS)
-    hero = part(html, '<section class="hero listing pictured"', "</section>")
-    assert '<div class="glow" aria-hidden="true">' in hero and "backdrop" not in hero.split(
-        '<p class="backdrop-of">')[0]
+    hero = part(html, '<section class="hero listing"', "</section>")
+    assert "backdrop" not in hero  # Nell's portrait is tall
     assert '<p class="kicker">Series · 2 books</p>' in hero
     assert '<a class="button" href="#characters">Characters <span>2</span></a>' in hero
-    assert f'Backdrop: <a href="{LANTERNS}characters/nell-harrow/">Nell Harrow</a>' in hero
     characters = part(html, '<section class="shelf listed" id="characters"', "</section>")
     assert '<p class="facts">2 entries</p>' in characters
 
 
-def test_the_backdrop_is_the_newest_wide_picture_or_else_the_newest(tmp_path: Path) -> None:
+def test_the_backdrop_is_the_newest_wide_picture(tmp_path: Path) -> None:
     def image(name: str, size: tuple[int, int], day: str) -> Image:
         prompt = write(tmp_path / f"{name}.prompt.md", gallery_sidecar(name, prepared=day))
         return Image(drawn(tmp_path / f"{name}.png", size), prompt)
@@ -220,7 +215,7 @@ def test_the_backdrop_is_the_newest_wide_picture_or_else_the_newest(tmp_path: Pa
     newest_tall = image("newest-tall", (40, 60), "2026-12-10")
     tall = image("tall", (40, 60), "2026-12-02")
     assert backdrop([("a", old_wide), ("b", newest_tall), ("c", new_wide)]) == ("c", new_wide)
-    assert backdrop([("a", tall), ("b", newest_tall)]) == ("b", newest_tall)
+    assert backdrop([("a", tall), ("b", newest_tall)]) is None
     assert backdrop([]) is None
 
 

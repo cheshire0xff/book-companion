@@ -1,16 +1,15 @@
-"""Cinema: a streaming service's look, dark until the viewer chooses light, in each
-picture's own colors.
+"""Cinema: a streaming service's look, dark until the viewer chooses light.
 
 A home page opens on a hero: the featured work (the newest image, or the series read last)
-over a blurred copy of its own picture, so the glow matches any picture. Then a shelf per
-group (a collection, or a series): a row of up to SHELF cards that scrolls sideways, with
-a link to the rest. A collection's or series' page opens over one of its pictures (the
-newest wide one, sharp; when none is wide, the newest, as a glow), then shows every card,
-section by section. A subject's or entry's page shows the picture over its own glow with
-its title and details, then its versions, its profile and prompt, and the works near it.
+with its picture large, in a halo of its own colors. Then a shelf per group (a
+collection, or a series): a row of up to SHELF cards that scrolls sideways, with a link to
+the rest. A collection's or series' page opens over its newest wide picture, if it has
+one, then shows every card, section by section. A subject's or entry's page shows the
+picture large with its title and details, then its versions, its profile and prompt, and
+the works near it.
 
-Cards keep their picture's shape at the shelf's height, so nothing is cropped. The glows
-load the thumbnail, the smallest copy, and the blur hides that it is small.
+Cards keep their picture's shape at the shelf's height, so nothing is cropped. A halo
+loads the thumbnail, the smallest copy, and its blur hides that it is small.
 """
 
 from __future__ import annotations
@@ -64,14 +63,13 @@ def render(page: Page, chrome: Chrome) -> str:
             f"<main>{main}</main>{footer(page)}</div>")
 
 
-def _glow(picture: Picture | None, sharp: bool = False) -> str:
-    """The picture behind a hero, blurred into a glow or, `sharp`, as a backdrop, under a
-    scrim that keeps the text over it readable. It reaches up behind the header."""
+def _backdrop(picture: Picture | None) -> str:
+    """A listing's picture behind its title, under a scrim that keeps the text over it
+    readable. It reaches up behind the header."""
     if picture is None:
         return ""
-    css = "backdrop" if sharp else "glow"
-    return (f'<div class="{css}" aria-hidden="true">'
-            f'<img src="{escape(picture.thumb if not sharp else picture.full)}" alt=""></div>')
+    return (f'<div class="backdrop" aria-hidden="true">'
+            f'<img src="{escape(picture.full)}" alt=""></div>')
 
 
 def _poster(picture: Picture | None, name: str, url: str = "", caption: str = "",
@@ -122,7 +120,7 @@ def _featured(featured: Featured) -> str:
     url = escape(featured.url)
     line = f'<p class="lead">{escape(featured.text)}</p>' if featured.text else ""
     return (f'<section class="hero home" aria-label="{escape(featured.eyebrow)}">'
-            f'{_glow(featured.picture)}<div class="hero-text">'
+            '<div class="hero-text">'
             f'<p class="kicker">{escape(featured.eyebrow)}</p>'
             f'<h2 class="display">{escape(featured.title)}</h2>{line}{_meta(featured.info)}'
             f'<p class="actions"><a class="button primary" href="{url}">'
@@ -192,9 +190,8 @@ def _listing(site: Site, listing: Listing) -> str:
             f"<span>{_total(group)}</span></a>" for group in anchored) + "</nav>")
     of = _backdrop_of(listing.backdrop_of) if listing.backdrop is not None else ""
     css = "hero listing" + (" pictured" if listing.backdrop is not None else "")
-    sharp = listing.backdrop is not None and listing.backdrop.ratio > 1  # a tall one, blurred
     out = [f'<section class="{css}" aria-label="{escape(listing.title)}">'
-           f"{_glow(listing.backdrop, sharp)}<div class=\"hero-text\">{kicker}"
+           f"{_backdrop(listing.backdrop)}<div class=\"hero-text\">{kicker}"
            f'<h1 class="display">{escape(listing.title)}</h1>{byline}{jump}{of}</div>'
            "</section>"]
     if listing.description:
@@ -260,7 +257,7 @@ def _work(viewer: Viewer) -> str:
     else:
         shape, piece = "wide", f'<p class="empty-note">{escape(viewer.empty)}</p>'
     out = [f'<section class="hero work {shape}" aria-label="{escape(viewer.title)}">'
-           f"{_glow(picture)}{piece}{_title(viewer)}</section>"]
+           f"{piece}{_title(viewer)}</section>"]
     if len(viewer.versions) > 1:
         # Every version's box has the shape of the one shown, which the others mostly share
         shown = picture.ratio if picture is not None else 0.8

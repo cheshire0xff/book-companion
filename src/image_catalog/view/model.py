@@ -122,7 +122,7 @@ class Listing:
     blocks: tuple[str, ...] = ()  # HTML placed before the groups, such as reading progress
     stream: Stream | None = None
     empty: str = ""
-    backdrop: Picture | None = None  # one of its pictures, for a layout that shows one behind it
+    backdrop: Picture | None = None  # its newest wide picture, for a layout to show behind it
     backdrop_of: Link | None = None  # the subject or entry that picture is of
 
 

@@ -164,12 +164,11 @@ def around[T](items: Sequence[T], place: int) -> tuple[T | None, T | None]:
 
 def backdrop[T](found: Iterable[tuple[T, Image]]) -> tuple[T, Image] | None:
     """The picture to show behind a collection's or series' title, with its subject or
-    entry: the newest wide one, by the day its prompt was prepared, or else the newest."""
-    every = list(found)
-    wide = [pair for pair in every
+    entry: the newest wide one, by the day its prompt was prepared; None if none is wide,
+    since a tall picture cropped to a wide strip shows little."""
+    wide = [pair for pair in found
             if (size := image_size(pair[1].path)) is not None and size[0] > size[1]]
-    shown = wide or every
-    return max(shown, key=lambda pair: prepared(pair[1]) or date.min) if shown else None
+    return max(wide, key=lambda pair: prepared(pair[1]) or date.min) if wide else None
 
 
 def position(images: list[Image], image: Image) -> str:
