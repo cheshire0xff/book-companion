@@ -1,0 +1,56 @@
+"""The layouts: four ways to show the same pages, chosen like the palettes.
+
+Every layout renders every kind of page in the model (model.py), so every layout of a
+catalogue answers the same URLs, and switching layouts keeps the page. The frame
+(frame.py) puts the chosen layout's body in the document, with `data-layout` on <html>,
+and the stylesheet styles each layout under that attribute.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from image_catalog.view.model import Page
+
+
+class Layout(StrEnum):
+    WALL = "wall"
+    EXHIBITION = "exhibition"
+    CINEMA = "cinema"
+    SHEET = "sheet"
+
+    @property
+    def label(self) -> str:
+        return _LABELS[self]
+
+
+_LABELS = {Layout.WALL: "Wall", Layout.EXHIBITION: "Exhibition", Layout.CINEMA: "Cinema",
+           Layout.SHEET: "Contact sheet"}
+
+# The layouts that are built so far, in the switch's order. The others come later; until
+# then neither viewer nor export offers them.
+BUILT: tuple[Layout, ...] = (Layout.WALL,)
+DEFAULT = Layout.WALL
+
+
+def find_layout(key: str | None) -> Layout | None:
+    """The built layout with this key, if there is one."""
+    return next((layout for layout in BUILT if layout.value == key), None)
+
+
+@dataclass(frozen=True)
+class Chrome:
+    """The controls the frame gives a layout to place: the layout switch and, in the live
+    viewer, the palette menu (HTML; empty when there is none)."""
+
+    switch: str
+    palette: str = ""
+
+
+def render(layout: Layout, page: Page, chrome: Chrome) -> str:
+    """The body of the page in this layout (HTML)."""
+    from image_catalog.view.layouts import wall  # each layout imports this module's types
+
+    renderers = {Layout.WALL: wall.render}
+    return renderers[layout](page, chrome)

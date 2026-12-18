@@ -1,5 +1,12 @@
 """A static copy of a catalogue's viewer, for any web host: each page as an index.html
-with relative links, the images, and the viewer's own files, without forms.
+with relative links, in a folder per layout, the images, and the viewer's own files,
+without forms.
+
+Each layout's pages go in a folder of their own (wall/, ...), so every layout has its own
+address; the page the viewer serves at /<path> is <layout>/<path>/index.html, and its
+layout switch is links to the same page in the other folders. The root index.html is the
+default layout's home, with its links into that layout's folder. Only the HTML is
+written once per layout: the images and the viewer's own files are shared.
 
 The links are relative, so the copy works at a domain's root, under a path such as
 /image-gallery/, or from any folder a static server serves. A catalogue renders its pages
@@ -29,7 +36,6 @@ import posixpath
 import re
 import shutil
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -40,7 +46,9 @@ from image_catalog.errors import CatalogError
 from image_catalog.layout import INCOMING, ORIGINALS, REJECTED
 from image_catalog.store import EIGHT_BIT
 from image_catalog.view import assets
-from image_catalog.view.layout import Page, document
+from image_catalog.view.frame import document
+from image_catalog.view.layouts import BUILT, DEFAULT, Layout
+from image_catalog.view.model import Page
 from image_catalog.view.parts import View
 from image_catalog.view.themes import Palette
 
@@ -61,7 +69,8 @@ type Source = bytes | Path  # a file's content, or the file to copy it from
 
 @dataclass(frozen=True)
 class Summary:
-    pages: int
+    pages: int  # pages of the catalogue, each written once per layout
+    layouts: int
     images: int
     written: int  # files written, new or changed
     unchanged: int
@@ -78,13 +87,16 @@ class _Published:
 class Export:
     """One export of a catalogue into `out`: add its pages with `page`, then `write`."""
 
-    def __init__(self, root: Path, out: Path, catalog: Catalog, palette: Palette) -> None:
+    def __init__(self, root: Path, out: Path, catalog: Catalog, palette: Palette,
+                 layout: Layout = DEFAULT) -> None:
         self.root = root.resolve()
         self.out = out.resolve()
         self.catalog = catalog
         self.palette = palette
+        self.layout = layout  # whose home is the root page
         _check_out(self.root, self.out, catalog)
-        self.view = View(live=False, full=self._full, thumb=self._thumb)
+        self.view = View(live=False, full=self._full, thumb=self._thumb,
+                         thumb_width=THUMB_WIDTH)
         self._files: dict[PurePosixPath, Source] = {}
         self._published: dict[Path, _Published] = {}
         self._pages = 0
@@ -92,21 +104,25 @@ class Export:
 
     def page(self, url: str, page: Page) -> None:
         """Add the page that the viewer serves at `url`, a folder's path such as
-        /gallery/dragons/, as that folder's index.html."""
+        /gallery/dragons/, as that folder's index.html in each layout's folder, and the
+        home page also as the root's."""
         if not url.startswith("/") or not url.endswith("/"):
             raise ValueError(f"not a page's path: {url}")
-        html = relative_links(document(page, self.palette, url, picker=False), quote(url))
-        self._add(PurePosixPath(url.strip("/"), INDEX), html.encode("utf-8"))
+        for layout in BUILT:
+            html = in_layout(document(page, self.palette, url, layout, live=False), layout)
+            folder = f"/{layout.value}{url}"
+            self._add(PurePosixPath(folder.strip("/"), INDEX),
+                      relative_links(html, quote(folder)).encode("utf-8"))
+            if url == "/" and layout is self.layout:
+                self._add(PurePosixPath(INDEX), relative_links(html, "/").encode("utf-8"))
         self._pages += 1
 
     def write(self) -> Summary:
         """Write every file that isn't already the same, remove what an earlier export
         wrote and this one doesn't, and record what it wrote."""
         self._add(PurePosixPath(NOJEKYLL), b"")
-        for entry in files("image_catalog.view").joinpath("static").iterdir():
-            if entry.is_file() and PurePosixPath(entry.name).suffix in assets.CONTENT_TYPES:
-                self._add(PurePosixPath(assets.url(entry.name).strip("/")),
-                          entry.read_bytes())
+        for name, content in assets.every():
+            self._add(PurePosixPath(assets.url(name).strip("/")), content)
         earlier = self._manifest()
         for path in self._files:
             target = self.out / path
@@ -127,8 +143,8 @@ class Export:
             _remove_empty_folders((self.out / path).parent, self.out)
         manifest = "".join(f"{path}\n" for path in sorted(self._files))
         _put(self.out / MANIFEST, manifest.encode("utf-8"))
-        return Summary(self._pages, len(self._published), written, unchanged, len(stale),
-                       self._encoded)
+        return Summary(self._pages, len(BUILT), len(self._published), written, unchanged,
+                       len(stale), self._encoded)
 
     # Images
 
@@ -228,11 +244,33 @@ def _check_out(root: Path, out: Path, catalog: Catalog) -> None:
 
 
 _LINK = re.compile(r'\b(href|src)="(/[^"]*)"')
+_SRCSET = re.compile(r'\bsrcset="([^"]*)"')
+_FOLDERS = tuple(f"/{layout.value}/" for layout in Layout)
+
+
+def in_layout(html: str, layout: Layout) -> str:
+    """The page's links to pages (paths that end with /, before any #) moved into the
+    layout's folder; links to files, and those already in a layout's folder, stay."""
+    def move(match: re.Match[str]) -> str:
+        target = match[2]
+        if not target.partition("#")[0].endswith("/") or target.startswith(_FOLDERS):
+            return match[0]
+        return f'{match[1]}="/{layout.value}{target}"'
+    return _LINK.sub(move, html)
 
 
 def relative_links(html: str, page: str) -> str:
-    """The page's links that start at the site's root, made relative to the page, a
-    folder's percent-encoded URL path such as /gallery/dragons/."""
+    """The page's links that start at the site's root, srcset's included, made relative
+    to the page, a folder's percent-encoded URL path such as /gallery/dragons/."""
+    def srcset(match: re.Match[str]) -> str:
+        candidates = []
+        for candidate in match[1].split(","):
+            target, _, size = candidate.strip().partition(" ")
+            if target.startswith("/"):
+                target = relative_url(target, page)
+            candidates.append(f"{target} {size}".strip())
+        return f'srcset="{", ".join(candidates)}"'
+    html = _SRCSET.sub(srcset, html)
     return _LINK.sub(lambda match: f'{match[1]}="{relative_url(match[2], page)}"', html)
 
 

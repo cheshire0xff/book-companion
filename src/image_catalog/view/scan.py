@@ -2,8 +2,9 @@
 favorite, the prompts still waiting for an image, and the rejected images in _rejected/.
 
 The scan reads only folder listings, favorite.txt and the first lines of notes, and to
-order images by when they were prepared, their sidecars' header fields, which it reads
-again only when a sidecar changes.
+order images by when they were prepared, their sidecars' header fields. The pages also
+read each image's size from its header, and its whole sidecar; all of these are read
+again only when the file changes.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from functools import lru_cache
 from itertools import takewhile
 from pathlib import Path
 
+from PIL import Image as Pillow
+
+from image_catalog.catalog import Catalog
 from image_catalog.layout import (
     FAVORITE_FILE,
     IMAGE_SUFFIXES,
@@ -23,6 +27,7 @@ from image_catalog.layout import (
     PROMPT_SUFFIX,
     REJECTED_PROMPT,
 )
+from image_catalog.sidecar import Sidecar, parse
 
 
 @dataclass
@@ -159,3 +164,52 @@ def rejected_image(folder: Path) -> Image | None:
         return None
     prompt = folder / REJECTED_PROMPT
     return Image(path, prompt if prompt.is_file() else None)
+
+
+def image_size(path: Path) -> tuple[int, int] | None:
+    """An image's width and height in pixels, from its header; None if it can't be read."""
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    return _size(path, status.st_mtime_ns, status.st_size)
+
+
+@lru_cache(maxsize=65536)
+def _size(path: Path, mtime_ns: int, size: int) -> tuple[int, int] | None:
+    try:
+        with Pillow.open(path) as opened:  # reads the header only
+            return opened.size
+    except (OSError, ValueError, Pillow.DecompressionBombError):
+        return None
+
+
+@dataclass(frozen=True)
+class ReadSidecar:
+    """A sidecar as the pages show it."""
+
+    text: str
+    title: str | None  # from its "# Image prompt: ..." line
+    sidecar: Sidecar  # its fields and sections, read with the catalogue's template
+
+
+def read_sidecar(path: Path, catalog: Catalog) -> ReadSidecar | None:
+    """A sidecar's text, title, fields and sections; None if it can't be read."""
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    return _read_sidecar(path, status.st_mtime_ns, status.st_size, catalog)
+
+
+@lru_cache(maxsize=65536)
+def _read_sidecar(path: Path, mtime_ns: int, size: int,
+                  catalog: Catalog) -> ReadSidecar | None:
+    try:
+        text = read_text(path)
+    except (OSError, UnicodeDecodeError):
+        return None
+    title = next((match.group(1) for line in text.splitlines()
+                  if (match := re.fullmatch(r"#\s+(?:Image prompt:\s*)?(.+?)\s*#*\s*", line))),
+                 None)
+    return ReadSidecar(text, title, parse(text, catalog))

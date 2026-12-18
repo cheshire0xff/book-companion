@@ -36,6 +36,8 @@ from image_catalog.cli import (
 )
 from image_catalog.errors import CatalogError
 from image_catalog.view.export import CACHE, MANIFEST, Summary
+from image_catalog.view.layouts import BUILT, DEFAULT, Layout
+from image_catalog.view.parts import count
 from image_catalog.view.server import open_server, port_number, serve
 from image_catalog.view.themes import DEFAULT_PALETTE, PALETTES, find_palette
 
@@ -67,14 +69,19 @@ NEW_EPILOG = paragraphs(
     "exit status: 0 if the sidecar was created, 2 if not.")
 
 EXPORT_EPILOG = paragraphs(
-    "published: the pages of gallery view (the home page, each collection and each "
-    "subject that has images), the kept images with their prompts, and the descriptions. "
+    "published: the pages of gallery view (the home page, every image, each collection, "
+    "each subject that has images and each image's own page), the kept images with their "
+    "prompts, and the descriptions. "
     "A PNG is shown through a WebP web copy; other images are copied as they are. Every "
     f"image gets a WebP thumbnail. Web copies and thumbnails are cached in {CACHE}/, so an "
     "export encodes only new images.",
     "never published: rejected images, anything in _incoming/ or _originals/, prompts "
     "waiting for an image, and the favorite buttons and palette menu. The site has one "
     "palette, light or dark as the visitor's system says.",
+    "Each layout's pages are in a folder of their own, such as wall/, and each page's "
+    "layout switch links to the same page in the others; the root page is the home page of "
+    "the layout --layout names. Only the pages are written once per layout; the images "
+    "and other files are shared.",
     "Links are relative, so the site works from any folder a web server serves, such as a "
     "GitHub Pages site under /<repository>/. The folder gets a .nojekyll file, for GitHub "
     "Pages.",
@@ -165,6 +172,10 @@ def build_parser() -> argparse.ArgumentParser:
     export_parser.add_argument("--palette", choices=[palette.key for palette in PALETTES],
                                default=DEFAULT_PALETTE,
                                help=f"the site's colors (default: {DEFAULT_PALETTE})")
+    export_parser.add_argument("--layout", choices=[layout.value for layout in BUILT],
+                               default=DEFAULT.value,
+                               help="the layout of the root page, the site's address "
+                                    f"(default: {DEFAULT.value})")
     return parser
 
 
@@ -205,7 +216,7 @@ def _export(args: argparse.Namespace) -> int:
     if palette is None:  # argparse's choices already refuse it
         raise ValueError(args.palette)
     try:
-        summary = export(args.gallery, args.folder, palette)
+        summary = export(args.gallery, args.folder, palette, Layout(args.layout))
     except CatalogError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -214,7 +225,9 @@ def _export(args: argparse.Namespace) -> int:
 
 
 def _summary(folder: Path, summary: Summary) -> str:
-    return (f"Exported {summary.pages} pages and {summary.images} images to {shown(folder)}.\n"
+    layouts = count(summary.layouts, "layout")
+    return (f"Exported {summary.pages} pages in {layouts} and {summary.images} images to "
+            f"{shown(folder)}.\n"
             f"Files: {summary.written} written, {summary.unchanged} unchanged, "
             f"{summary.removed} removed; {summary.encoded} web copies and thumbnails "
             "encoded.")

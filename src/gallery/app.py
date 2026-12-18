@@ -15,7 +15,7 @@ from gallery.catalog import GALLERY
 from gallery.scan import Gallery, scan
 from image_catalog.view import app
 from image_catalog.view.app import Route, bind, file_response
-from image_catalog.view.layout import Page
+from image_catalog.view.model import Page
 from image_catalog.view.parts import LIVE, View
 from image_catalog.view.scan import Image, link_path
 
@@ -40,9 +40,11 @@ class App(app.App):
 
 def routes(gallery: Gallery, view: View = LIVE) -> dict[str, Route]:
     """Every gallery URL path the viewer answers, each with what renders it; a page's
-    path ends with /. A static export renders the pages through its own `view`."""
+    path ends with /. Each image has a page of its own beside its file, at
+    <subject>/pics/<stem>/. A static export renders the pages through its own `view`."""
     root = gallery.root
-    table: dict[str, Route] = {"/": bind(pages.home_page, gallery, view)}
+    table: dict[str, Route] = {"/": bind(pages.home_page, gallery, view),
+                               pages.ALL: bind(pages.all_page, gallery, view)}
     for collection in gallery.collections:
         table[link_path(root, collection.path, directory=True)] = bind(
             pages.collection_page, gallery, collection, view)
@@ -51,6 +53,8 @@ def routes(gallery: Gallery, view: View = LIVE) -> dict[str, Route]:
                 pages.subject_page, gallery, collection, subject, view)
             for image in subject.images:
                 table[link_path(root, image.path)] = bind(file_response, image.path)
+                table[link_path(root, image.path.with_suffix(""), directory=True)] = bind(
+                    pages.image_page, gallery, collection, subject, image, view)
     for rejected in gallery.rejected or []:
         table[link_path(root, rejected.path, directory=True)] = bind(
             pages.rejected_collection_page, gallery, rejected)

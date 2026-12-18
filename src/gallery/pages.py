@@ -1,9 +1,12 @@
-"""The content of each gallery view page, as a `Page` for image_catalog's layout to frame.
+"""The content of each gallery view page, in image_catalog's page model, for its layouts to
+render.
 
-The home page shows the newest images, then the collections; a collection's page, its
-description and subjects; a subject's page, its images beside its description. Images,
-prompts and favorites are rendered as in every catalogue (image_catalog.view.parts), which
-escapes every value from the gallery and renders Markdown without raw HTML.
+The home page holds the newest images and the collections; /all/, every image; a
+collection's page, its description and subjects; a subject's page, its first image (the
+favorite, or else the newest), as that image's own page does. Previous and next walk every
+image of the gallery, newest first. Images, prompts and favorites are rendered as in
+every catalogue (image_catalog.view.parts), which escapes every value from the gallery
+and renders Markdown without raw HTML.
 """
 
 from __future__ import annotations
@@ -11,7 +14,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from html import escape
 from pathlib import Path
+from typing import Any
 
+from gallery.catalog import GALLERY
 from gallery.scan import (
     Collection,
     Gallery,
@@ -20,56 +25,95 @@ from gallery.scan import (
     Subject,
 )
 from image_catalog.view import parts
-from image_catalog.view.layout import Crumb, Page
-from image_catalog.view.parts import LIVE, View, count, render_markdown, without_title
-from image_catalog.view.scan import Image, read_text
+from image_catalog.view.model import (
+    Count,
+    Crumb,
+    Featured,
+    Group,
+    Index,
+    Item,
+    Link,
+    Listing,
+    Page,
+    Picture,
+    Prose,
+    Site,
+    Stream,
+    Viewer,
+)
+from image_catalog.view.parts import LIVE, View, count, render_markdown
+from image_catalog.view.scan import Image, prepared
 
-NEWEST = 12  # how many of the newest images the home page shows
+NEWEST = 60  # how many of the newest images the home page shows
+NEIGHBOURS = 7  # how many images the viewer's strip shows, the current one included
 HOME = Crumb("Gallery", "/")
+ALL = "/all/"
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
+
+type Found = tuple[Collection, Subject, Image]
+
+
+def site(gallery: Gallery) -> Site:
+    """The header's collections and the footer's counts."""
+    images = sum(collection.image_count for collection in gallery.collections)
+    subjects = sum(len(collection.subjects) for collection in gallery.collections)
+    summary = " · ".join((count(images, "image"), count(subjects, "subject"),
+                          count(len(gallery.collections), "collection")))
+    groups = tuple(Count(collection.name, _url(gallery, collection.path),
+                         collection.image_count)
+                   for collection in gallery.collections)
+    return Site("Gallery", "gallery", "Collections", groups, images, summary)
 
 
 def home_page(gallery: Gallery, view: View = LIVE) -> Page:
-    crumbs = (Crumb("Gallery"),)
-    if not gallery.collections:
-        hint = (" Ask the gallery skill for an image, then reload this page."
-                if view.live else "")
-        body = f'<h1>Gallery</h1><p class="muted">Nothing here yet.{hint}</p>'
-        return Page("Gallery", crumbs, body + _rejected_section(gallery))
-    out = ["<h1>Gallery</h1>"]
-    if newest := gallery.newest(NEWEST):
-        cards = [_card(gallery, subject.path, [image], subject.name, collection.name, view)
-                 for collection, subject, image in newest]
-        out.append(f'<h2>Newest</h2><div class="grid">{"".join(cards)}</div>')
-    cards = [_collection_card(gallery, collection, _counts(collection), view)
-             for collection in gallery.collections]
-    out.append(f'<h2>Collections</h2><div class="grid" style="--min: 320px">'
-               f'{"".join(cards)}</div>')
-    return Page("Gallery", crumbs, "".join(out) + _rejected_section(gallery))
+    every = gallery.newest()
+    stream = Stream(tuple(_image_item(gallery, found, view) for found in every[:NEWEST]),
+                    len(every),
+                    Link(f"See all {count(len(every), 'image')}", ALL)
+                    if len(every) > NEWEST else None)
+    featured = None
+    if every:
+        collection, subject, image = every[0]
+        featured = Featured("Newest", subject.name, parts.page_url(gallery.root, image),
+                            _picture(gallery, subject, image, view), collection.name)
+    hint = " Ask the gallery skill for an image, then reload this page." if view.live else ""
+    groups = tuple(_collection_group(gallery, collection, view)
+                   for collection in gallery.collections)
+    index = Index("All images" if len(every) <= NEWEST else "Newest images", groups,
+                  featured=featured, stream=stream,
+                  blocks=(_rejected_section(gallery),) if gallery.rejected is not None else (),
+                  empty=f"Nothing here yet.{hint}")
+    return Page("Gallery", (Crumb("Gallery"),), index, site(gallery), current="/")
+
+
+def all_page(gallery: Gallery, view: View = LIVE) -> Page:
+    every = gallery.newest()
+    items = tuple(_image_item(gallery, found, view) for found in every)
+    listing = Listing("All images", (), byline=count(len(every), "image"),
+                      stream=Stream(items, len(items)), empty="Nothing here yet.")
+    return Page("All images · Gallery", (HOME, Crumb("All images")), listing, site(gallery),
+                current="/")
 
 
 def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE) -> Page:
-    out = [f"<h1>{escape(collection.name)}</h1>",
-           f'<p class="byline">{escape(" · ".join(_counts(collection)))}</p>']
-    if collection.description is not None:
-        text = without_title(read_text(collection.description))
-        out.append(f'<div class="prose">{render_markdown(text)}</div>')
-    out.append(_subjects(gallery, collection.subjects, view))
-    return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), "".join(out))
+    description = parts.description(collection.description)
+    listing = Listing(collection.name, (_collection_group(gallery, collection, view),),
+                      byline=" · ".join(_counts(collection)),
+                      description=render_markdown(description) if description.strip() else "")
+    return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), listing,
+                site(gallery), current=_url(gallery, collection.path))
 
 
 def subject_page(gallery: Gallery, collection: Collection, subject: Subject,
                  view: View = LIVE) -> Page:
-    out = [f"<h1>{escape(subject.name)}</h1>",
-           f'<p class="byline">{escape(collection.name)}</p>',
-           _rejected_link(gallery, subject),
-           "" if subject.images else '<p class="muted">No images yet.</p>',
-           parts.images_and_description(gallery.root, subject.name, subject.images,
-                                        subject.favorite, subject.description,
-                                        subject.pending, missing=None, view=view)]
-    crumbs = (HOME, Crumb(collection.name, _url(gallery, collection.path)),
-              Crumb(subject.name))
-    return Page(f"{subject.name} · {collection.name}", crumbs, "".join(out))
+    """The subject's first image, the favorite or else the newest, as its page shows it."""
+    image = subject.images[0] if subject.images else None
+    return _viewer_page(gallery, collection, subject, image, view)
+
+
+def image_page(gallery: Gallery, collection: Collection, subject: Subject, image: Image,
+               view: View = LIVE) -> Page:
+    return _viewer_page(gallery, collection, subject, image, view)
 
 
 def rejected_collection_page(gallery: Gallery, rejected: RejectedCollection) -> Page:
@@ -79,7 +123,8 @@ def rejected_collection_page(gallery: Gallery, rejected: RejectedCollection) -> 
            _gallery_link(gallery, rejected.collection),
            _subjects(gallery, rejected.subjects)]
     crumbs = (HOME, REJECTED_IMAGES, Crumb(rejected.name))
-    return Page(f"Rejected images · {rejected.name}", crumbs, "".join(out))
+    return Page(f"Rejected images · {rejected.name}", crumbs, Prose("".join(out)),
+                site(gallery))
 
 
 def rejected_subject_page(gallery: Gallery, rejected: RejectedCollection,
@@ -92,14 +137,103 @@ def rejected_subject_page(gallery: Gallery, rejected: RejectedCollection,
             f'<div class="grid rejected" style="--min: 300px">{figures}</div>')
     crumbs = (HOME, REJECTED_IMAGES, Crumb(rejected.name, _url(gallery, rejected.path)),
               Crumb(subject.name))
-    return Page(f"{subject.name} · Rejected images · {rejected.name}", crumbs, body)
+    return Page(f"{subject.name} · Rejected images · {rejected.name}", crumbs, Prose(body),
+                site(gallery))
 
 
 def error_page(status: int, message: str) -> Page:
-    return Page(str(status), (HOME,), f"<h1>{status}</h1><p>{escape(message)}</p>")
+    empty = Site("Gallery", "gallery", "Collections", (), 0, "")
+    return Page(str(status), (HOME,), Prose(f"<h1>{status}</h1><p>{escape(message)}</p>"),
+                empty)
+
+
+# The viewer
+
+
+def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
+                 image: Image | None, view: View) -> Page:
+    root = gallery.root
+    collection_url = _url(gallery, collection.path)
+    description = parts.description(subject.description)
+    shown: dict[str, Any] = {
+        "profile": parts.text(description, "Show the whole description")
+        if description.strip() else None,
+        "live": _rejected_link(gallery, subject) + parts.waiting_prompts(subject.pending)
+        if view.live else "",
+    }
+    title = f"{subject.name} · {collection.name}"
+    picture = None
+    if image is not None:
+        every = gallery.newest()
+        place = next(i for i, found in enumerate(every) if found[2] is image)
+        about = parts.about(image, GALLERY)
+        picture = _picture(gallery, subject, image, view, about.title)
+        shown |= {
+            "subtitle": about.title,
+            "position": f"{place + 1} of {len(every)}",
+            "previous": _link(gallery, every[place - 1]) if place > 0 else None,
+            "next": _link(gallery, every[place + 1]) if place + 1 < len(every) else None,
+            "neighbours": tuple(_image_item(gallery, found, view, current=found[2] is image)
+                                for found in _nearest(every, place)),
+            "neighbours_label": "All images",
+            "versions": parts.versions(root, subject.images, subject.name, subject.favorite,
+                                       image, lambda version: parts.page_url(root, version),
+                                       view),
+            "info": about.info, "prompt": about.prompt, "sections": about.sections,
+            "sidecar": about.sidecar,
+            "actions": parts.favorite_button(root, subject.favorite, image)
+            if view.live else "",
+        }
+        title = f"{_name(subject, image)} · {collection.name}"
+    viewer = Viewer(subject.name, Link(collection.name, collection_url),
+                    Link("All images", "/"), picture, empty="No images yet.", **shown)
+    crumbs = (HOME, Crumb(collection.name, collection_url), Crumb(subject.name))
+    return Page(title, crumbs, viewer, site(gallery), current=collection_url)
+
+
+def _nearest(every: Sequence[Found], place: int) -> Sequence[Found]:
+    start = max(0, min(place - NEIGHBOURS // 2, len(every) - NEIGHBOURS))
+    return every[start:start + NEIGHBOURS]
+
+
+def _link(gallery: Gallery, found: Found) -> Link:
+    _, subject, image = found
+    return Link(_name(subject, image), parts.page_url(gallery.root, image))
+
+
+def _name(subject: Subject, image: Image) -> str:
+    """The subject's name, and the version if it has several."""
+    if len(subject.images) > 1:
+        return f"{subject.name}, {parts.version_labels(subject.images)[image.path].lower()}"
+    return subject.name
 
 
 # Pieces
+
+
+def _picture(gallery: Gallery, subject: Subject, image: Image, view: View,
+             title: str = "") -> Picture:
+    alt = _name(subject, image) + (f": {title}" if title else "")
+    return parts.picture(gallery.root, image, alt, view, image.path.name == subject.favorite)
+
+
+def _image_item(gallery: Gallery, found: Found, view: View, current: bool = False) -> Item:
+    collection, subject, image = found
+    return Item(subject.name, parts.page_url(gallery.root, image),
+                _picture(gallery, subject, image, view), detail=collection.name,
+                versions=len(subject.images), made=prepared(image), current=current)
+
+
+def _collection_group(gallery: Gallery, collection: Collection, view: View) -> Group:
+    items = tuple(
+        Item(subject.name, _url(gallery, subject.path),
+             _picture(gallery, subject, subject.images[0], view) if subject.images else None,
+             detail=count(len(subject.images), "image") if subject.images else "no images",
+             versions=len(subject.images))
+        for subject in collection.subjects)
+    return Group("Subjects", items, url=_url(gallery, collection.path),
+                 byline=collection.name, facts=tuple(_counts(collection)),
+                 empty="No subjects yet.")
 
 
 def _counts(collection: Collection | RejectedCollection) -> list[str]:
@@ -109,38 +243,30 @@ def _counts(collection: Collection | RejectedCollection) -> list[str]:
     return [count(len(collection.subjects), "subject"), count(collection.image_count, "image")]
 
 
-def _collection_card(gallery: Gallery, collection: Collection | RejectedCollection,
-                     counts: list[str], view: View = LIVE) -> str:
-    strip = "".join(parts.thumb(gallery.root, subject.images, subject.name, css="",
-                                view=view)
+def _collection_card(gallery: Gallery, collection: RejectedCollection) -> str:
+    strip = "".join(parts.thumb(gallery.root, subject.images, subject.name, css="")
                     for subject in collection.subjects if subject.images)
     return (f'<a class="card series-card" href="{_href(gallery, collection.path)}">'
             f"<h2>{escape(collection.name)}</h2>"
-            f'<div class="muted">{escape(" · ".join(counts))}</div>'
+            f'<div class="muted">{escape(" · ".join(_counts(collection)))}</div>'
             + (f'<div class="strip">{strip}</div>' if strip else "") + "</a>")
 
 
 def _card(gallery: Gallery, folder: Path, images: list[Image], name: str,
-          detail: str, view: View = LIVE) -> str:
+          detail: str) -> str:
     """A card that links to a folder's page, with the first image as its thumbnail."""
     return (f'<a class="card" href="{_href(gallery, folder)}">'
-            f"{parts.thumb(gallery.root, images, name, view=view)}"
+            f"{parts.thumb(gallery.root, images, name)}"
             f'<div class="body"><div class="name">{escape(name)}</div>'
             f'<div class="muted">{escape(detail)}</div></div></a>')
 
 
-def _subjects(gallery: Gallery, subjects: Sequence[Subject | RejectedSubject],
-              view: View = LIVE) -> str:
+def _subjects(gallery: Gallery, subjects: Sequence[RejectedSubject]) -> str:
     if not subjects:
         return '<p class="muted">No subjects yet.</p>'
-    cards = []
-    for subject in subjects:
-        if isinstance(subject, RejectedSubject):
-            detail = count(len(subject.images), "rejected image")
-        else:
-            detail = count(len(subject.images), "image") if subject.images else "no images"
-        cards.append(_card(gallery, subject.path, subject.images, subject.name, detail,
-                           view))
+    cards = [_card(gallery, subject.path, subject.images, subject.name,
+                   count(len(subject.images), "rejected image"))
+             for subject in subjects]
     return (f'<h2>Subjects <span class="muted">({len(subjects)})</span></h2>'
             f'<div class="grid">{"".join(cards)}</div>')
 
@@ -152,10 +278,11 @@ def _rejected_section(gallery: Gallery) -> str:
     total = sum(rejected.image_count for rejected in gallery.rejected)
     heading = f'<h2 id="rejected">Rejected images <span class="muted">({total})</span></h2>'
     if not gallery.rejected:
-        return heading + '<p class="muted">No rejected images.</p>'
-    cards = [_collection_card(gallery, rejected, _counts(rejected))
-             for rejected in gallery.rejected]
-    return f'{heading}<div class="grid" style="--min: 320px">{"".join(cards)}</div>'
+        return f'<section class="rejected-images">{heading}' \
+               '<p class="muted">No rejected images.</p></section>'
+    cards = [_collection_card(gallery, rejected) for rejected in gallery.rejected]
+    return (f'<section class="rejected-images">{heading}<div class="grid" '
+            f'style="--min: 320px">{"".join(cards)}</div></section>')
 
 
 def _rejected_link(gallery: Gallery, subject: Subject) -> str:

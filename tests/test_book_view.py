@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import os
+import re
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -21,7 +22,7 @@ from book_companion.view.cli import main
 from image_catalog import rejects
 from image_catalog.rejects import Rejection
 from image_catalog.view import server as view_server
-from image_catalog.view.layout import PALETTE_PATH
+from image_catalog.view.frame import PALETTE_PATH
 from image_catalog.view.parts import FAVORITE_PATH
 from image_catalog.view.server import _origins, make_server
 from image_catalog.view.themes import DEFAULT_PALETTE, PALETTES
@@ -35,6 +36,7 @@ REJECTED_MIRA = REJECTED + "characters/mira-vale/"
 REJECTED_PNG = PNG + b" rejected"
 FAVORITE_FORM = {"image": f"{MIRA}pics/mira-portrait-v01.png", "favorite": "yes"}
 OLD_DATE = (1_000_000_000, 1_000_000_000)  # for os.utime: a file date in 2001
+MADE_FAVORITE = 'name="favorite" value="no"'  # the button that removes the favorite
 
 
 def write(path: Path, text: str) -> None:
@@ -162,7 +164,11 @@ def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
     favorite = mira / "favorite.txt"
     (mira / "pics" / "zoë & co.png").write_bytes(PNG)
     v01, zoe = f"{MIRA}pics/mira-portrait-v01.png", f"{MIRA}pics/zoë & co.png"
-    assert page(library, MIRA).count("☆ Make favorite") == 2
+    pages = {v01: f"{MIRA}pics/mira-portrait-v01/", zoe: f"{MIRA}pics/zoë & co/"}
+    for image, url in pages.items():  # each picture's page has the button for that picture
+        html = page(library, url)
+        assert f'value="{escape(image)}"><button name="favorite" value="yes">' in html
+        assert MADE_FAVORITE not in html
 
     def choose(image: str, choice: str) -> None:
         response = post(library, FAVORITE_PATH, {"image": image, "favorite": choice})
@@ -172,9 +178,9 @@ def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
         for _ in range(2):  # a double click changes nothing more
             choose(image, "yes")
             assert favorite.read_text(encoding="utf-8") == f"{name}\n"
-        html = page(library, MIRA)
-        assert html.count("☆ Make favorite") == html.count("★ Favorite") == 1
+        html = page(library, pages[image])
         assert (f'value="{escape(image)}"><button name="favorite" value="no"') in html
+        assert f'class="shown" src="{quote(image)}"' in page(library, MIRA)  # shown first
     choose(v01, "no")  # from an old tab, where v01 is still the favorite
     assert favorite.is_file()
     for _ in range(2):
@@ -190,10 +196,10 @@ def test_unreadable_favorite_is_ignored_and_can_be_replaced(library: Path,
     favorite.write_bytes(content)
     for url in ("/", SERIES, MIRA, f"{MIRA}pics/mira-portrait-v01.png"):
         get(library, url)
-    assert "★ Favorite" not in page(library, MIRA)
+    assert MADE_FAVORITE not in page(library, MIRA)
     assert post(library, FAVORITE_PATH, FAVORITE_FORM).status == 303
     assert favorite.read_text(encoding="utf-8") == "mira-portrait-v01.png\n"
-    assert "★ Favorite" in page(library, MIRA)
+    assert MADE_FAVORITE in page(library, MIRA)
 
 
 def test_favorite_can_change_while_other_requests_run(library: Path) -> None:
@@ -251,7 +257,8 @@ def test_review_is_listed_and_hidden_like_the_memory(library: Path) -> None:
           "# Review: Lone Star\n\n- Rating: 4.5/5 ★★★★½\n")
     html = page(library, SERIES)
     review = f'href="{SERIES}volumes/02-second-night/review.md"'
-    assert f'{review} title="Past your reading progress">⚠ Review</a>' in html
+    assert re.search(rf'{re.escape(review)} title="Past your reading progress">'
+                     r"<svg[^>]*>.*?</svg>Review</a>", html)
     unread = page(library, SERIES + "volumes/02-second-night/review.md")
     assert '<details class="spoiler">' in unread and "Volume 2 is past" in unread
     finished = page(library, "/books/jane-doe/standalone/lone-star/review.md")

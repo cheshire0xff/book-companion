@@ -15,7 +15,7 @@ from book_companion.view import pages
 from book_companion.view.scan import Library, scan
 from image_catalog.view import app
 from image_catalog.view.app import Route, bind, file_response
-from image_catalog.view.layout import Page
+from image_catalog.view.model import Page
 from image_catalog.view.scan import Image, link_path
 
 PROGRAM = "book-view"
@@ -40,7 +40,8 @@ class App(app.App):
 
 
 def routes(library: Library) -> dict[str, Route]:
-    """Every library URL path the viewer answers, each with what renders it."""
+    """Every library URL path the viewer answers, each with what renders it. Each picture
+    has a page of its own beside its file, at <entry>/pics/<stem>/."""
     root = library.root
     table: dict[str, Route] = {"/": lambda: pages.index_page(library)}
     for series in library.series:
@@ -58,6 +59,8 @@ def routes(library: Library) -> dict[str, Route]:
                 pages.entity_page, library, series, entity)
             for image in entity.images:
                 table[link_path(root, image.path)] = bind(file_response, image.path)
+                table[link_path(root, image.path.with_suffix(""), directory=True)] = bind(
+                    pages.picture_page, library, series, entity, image)
     for rejected in library.rejected or []:
         table[link_path(root, rejected.path, directory=True)] = bind(
             pages.rejected_series_page, library, rejected)

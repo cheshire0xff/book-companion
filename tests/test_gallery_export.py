@@ -15,12 +15,22 @@ from gallery.export import export
 from helpers import gallery_sidecar, write
 from image_catalog.errors import CatalogError
 from image_catalog.view.export import MANIFEST, THUMB_WIDTH, relative_url
+from image_catalog.view.layouts import BUILT, Layout
 from image_catalog.view.themes import find_palette, palette_or_default
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "gallery"
 WYRM = "gallery/dragons/ember-wyrm"
 PALETTE = palette_or_default(None)
 LINK = re.compile(r'\b(?:href|src)="([^"]*)"')
+SRCSET = re.compile(r'\bsrcset="([^"]*)"')
+PAGES = {  # the catalogue's pages, each in every layout's folder
+    "", "all/", "gallery/megastructures/", "gallery/megastructures/ring-foundry/",
+    "gallery/megastructures/ring-foundry/pics/ring-foundry-v01/",
+    "gallery/megastructures/ring-foundry/pics/ring-foundry-v02/", "gallery/ashen-reach/",
+    "gallery/ashen-reach/kaela-thorn/",
+    "gallery/ashen-reach/kaela-thorn/pics/kaela-thorn-portrait-v01/", "gallery/dragons/",
+    f"{WYRM}/", f"{WYRM}/pics/ember-wyrm-v01/", f"{WYRM}/pics/ember-wyrm-v02/",
+    f"{WYRM}/pics/ember-wyrm-v03/"}
 
 pytestmark = pytest.mark.skipif(not features.check("avif"), reason="Pillow without AVIF")
 
@@ -62,15 +72,18 @@ def pages(out: Path) -> dict[str, str]:
 
 def test_every_page_is_written_and_every_link_leads_to_a_file(root: Path, out: Path) -> None:
     summary = export(root, out, PALETTE)
-    assert set(pages(out)) == {
-        "index.html", "gallery/megastructures/index.html",
-        "gallery/megastructures/ring-foundry/index.html", "gallery/ashen-reach/index.html",
-        "gallery/ashen-reach/kaela-thorn/index.html", "gallery/dragons/index.html",
-        f"{WYRM}/index.html"}
-    assert summary.pages == 7 and summary.images == 6
+    assert set(pages(out)) == {"index.html"} | {f"{layout}/{page}index.html"
+                                                for layout in BUILT for page in PAGES}
+    assert summary.pages == len(PAGES) and summary.layouts == len(BUILT)
+    assert summary.images == 6
     for page, html in pages(out).items():
         folder = (out / page).parent
-        for link in LINK.findall(html):
+        sources = [source.split()[0] for srcset in SRCSET.findall(html)
+                   for source in srcset.split(", ")]
+        for link in LINK.findall(html) + sources:
+            if link.startswith("#"):
+                assert f'id="{link[1:]}"' in html, (page, link)
+                continue
             assert not link.startswith(("/", "http")), (page, link)
             target = (folder / link.partition("#")[0]).resolve()
             assert target.is_relative_to(out.resolve()), (page, link)
@@ -97,12 +110,14 @@ def test_a_png_gets_a_web_copy_and_other_images_stay_as_they_are(root: Path,
                                                                  out: Path) -> None:
     export(root, out, PALETTE)
     pics = out / WYRM / "pics"
-    html = (out / WYRM / "index.html").read_text(encoding="utf-8")
-    assert 'href="pics/ember-wyrm-v01.web.webp"' in html
+    html = "".join((out / "wall" / WYRM / "pics" / f"ember-wyrm-{version}" / "index.html")
+                   .read_text(encoding="utf-8") for version in ("v01", "v02"))
+    up = "../" * 6  # from wall/gallery/dragons/ember-wyrm/pics/ember-wyrm-v01/
+    assert f'href="{up}{WYRM}/pics/ember-wyrm-v01.web.webp"' in html
     assert not (pics / "ember-wyrm-v01.png").exists()
     with Image.open(pics / "ember-wyrm-v01.web.webp") as web:
         assert web.format == "WEBP" and web.size == (960, 640)
-    assert 'href="pics/ember-wyrm-v02.avif"' in html
+    assert f'href="{up}{WYRM}/pics/ember-wyrm-v02.avif"' in html
     assert (pics / "ember-wyrm-v02.avif").read_bytes() == \
         (root / WYRM / "pics" / "ember-wyrm-v02.avif").read_bytes()
     jpeg = "gallery/megastructures/ring-foundry/pics/ring-foundry-v01.jpg"
@@ -138,7 +153,7 @@ def test_exporting_again_removes_only_what_it_no_longer_produces(root: Path,
     for name in ("ring-foundry-v02.jpg", "ring-foundry-v02.prompt.md"):
         (foundry / name).unlink()
     summary = export(root, out, PALETTE)
-    assert summary.removed == 2
+    assert summary.removed == 2 + len(BUILT)  # the image, its thumbnail and its pages
     files = exported(out)
     assert not [path for path in files if "ring-foundry-v02" in path]
     assert "gallery/megastructures/ring-foundry/pics/ring-foundry-v01.jpg" in files
@@ -151,6 +166,7 @@ def test_a_subject_left_without_images_disappears_with_its_folder(root: Path,
     shutil.rmtree(root / WYRM / "pics")
     export(root, out, PALETTE)
     assert not (out / "gallery/dragons").exists()
+    assert not (out / "wall/gallery/dragons").exists()
     assert "Dragons" not in (out / "index.html").read_text(encoding="utf-8")
 
 
@@ -200,11 +216,44 @@ def test_the_command_writes_the_site_with_the_chosen_palette(root: Path, out: Pa
                                                              capsys: Capture) -> None:
     assert main(["export", str(out), "--gallery", str(root), "--palette", "graphite"]) == 0
     printed = capsys.readouterr().out
-    assert printed.startswith("Exported 7 pages and 6 images to ")
+    assert printed.startswith(f"Exported {len(PAGES)} pages in 1 layout and 6 images to ")
     assert "6 web copies and thumbnails encoded" in printed
     graphite = find_palette("graphite")
     assert graphite is not None
     assert f'data-palette="{graphite.key}"' in (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_layout_switch_leads_to_the_same_page_in_every_layout(root: Path,
+                                                                  out: Path) -> None:
+    export(root, out, PALETTE)
+    for layout in BUILT:
+        for page in PAGES:
+            html = (out / layout / page / "index.html").read_text(encoding="utf-8")
+            switch = html.split('<nav class="layout-switch"')[1].split("</nav>")[0]
+            folder = out / layout / page
+            targets = {link: (folder / link).resolve() for link in LINK.findall(switch)}
+            assert {target.relative_to(out.resolve()).as_posix() + "/"
+                    for target in targets.values()} == {f"{other}/{page}".replace("//", "/")
+                                                        for other in BUILT}
+            assert f'data-layout="{layout}"' in html and "<form" not in html
+
+
+def test_the_root_page_is_the_home_page_of_the_chosen_layout(root: Path, out: Path) -> None:
+    export(root, out, PALETTE)
+    home = (out / "index.html").read_text(encoding="utf-8")
+    assert f'data-layout="{BUILT[0]}"' in home and "<h1>All images</h1>" in home
+    assert f'href="{BUILT[0]}/gallery/dragons/"' in home
+    assert set(Layout) > set(BUILT)  # the others are not built yet: no --layout for them
+    with pytest.raises(SystemExit):
+        main(["export", str(out), "--gallery", str(root), "--layout", "cinema"])
+
+
+def test_no_page_or_static_file_has_a_script(root: Path, out: Path) -> None:
+    export(root, out, PALETTE)
+    for path in exported(out):
+        if path.endswith((".html", ".css", ".svg")):
+            text = (out / path).read_text(encoding="utf-8").lower()
+            assert "<script" not in text and not re.search(r"\son\w+=", text), path
 
 
 def test_the_command_needs_a_gallery(tmp_path: Path, capsys: Capture) -> None:
