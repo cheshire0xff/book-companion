@@ -107,14 +107,15 @@ def test_unknown_or_unbuilt_layouts_are_refused_or_ignored(layout: str) -> None:
 # Escaping
 
 
-def test_names_and_sidecar_titles_are_only_text(tmp_path: Path) -> None:
+@pytest.mark.parametrize("layout", BUILT)
+def test_names_and_sidecar_titles_are_only_text(tmp_path: Path, layout: Layout) -> None:
     root = shutil.copytree(EXAMPLES / "gallery", tmp_path / "gallery-root")
     write(root / "gallery" / "dragons" / "description.md", '# Fire & "Ash" <b>\n')
     pics = root / "gallery" / "dragons" / "ember-wyrm" / "pics"
     write(pics / "ember-wyrm-v01.prompt.md", gallery_sidecar('Wyrm "hot" <i>'))
     (pics / "ember-wyrm-v01.png").write_bytes(b"\x89PNG\r\n\x1a\nfake png")
     app = GalleryApp(root)
-    pages = [get(app, url).body.decode("utf-8") for url in
+    pages = [get(app, url, f"{app.layout_cookie}={layout}").body.decode("utf-8") for url in
              ("/", "/all/", DRAGONS, DRAGONS + "ember-wyrm/",
               DRAGONS + "ember-wyrm/pics/ember-wyrm-v01/")]
     every = "".join(pages)

@@ -19,7 +19,15 @@ from itertools import groupby
 
 from image_catalog.view.icons import icon
 from image_catalog.view.layouts import Chrome
-from image_catalog.view.layouts.common import CURRENT, crumbs, footer, header, initial
+from image_catalog.view.layouts.common import (
+    CURRENT,
+    crumbs,
+    disclosure,
+    footer,
+    header,
+    initial,
+    text,
+)
 from image_catalog.view.model import (
     Group,
     Index,
@@ -28,7 +36,6 @@ from image_catalog.view.model import (
     Page,
     Prose,
     Stream,
-    Text,
     Viewer,
 )
 from image_catalog.view.parts import count, day_label, picture_html
@@ -226,16 +233,16 @@ def _about(viewer: Viewer, chrome: Chrome) -> str:
         out.append(f'<dl class="info">{rows}</dl>')
     if viewer.profile is not None:
         out.append(f'<h2 class="eyebrow">{escape(viewer.profile_title)}</h2>'
-                   f'<div class="profile prose">{_text(viewer.profile)}</div>')
+                   f'<div class="profile prose">{text(viewer.profile)}</div>')
     if viewer.prompt is not None:
         if viewer.profile is not None:  # the profile comes first; the prompt can wait
-            out.append(_disclosure("Prompt", viewer.prompt.lead + viewer.prompt.rest))
+            out.append(disclosure("Prompt", viewer.prompt.lead + viewer.prompt.rest))
         else:
             out.append(f'<h2 class="eyebrow">Prompt</h2>'
-                       f'<div class="prompt-text">{_text(viewer.prompt)}</div>')
-    out.extend(_disclosure(name, html) for name, html in viewer.sections)
+                       f'<div class="prompt-text">{text(viewer.prompt)}</div>')
+    out.extend(disclosure(name, html) for name, html in viewer.sections)
     if viewer.sidecar:
-        out.append(_disclosure("The whole sidecar", viewer.sidecar))
+        out.append(disclosure("The whole sidecar", viewer.sidecar))
     out.append(viewer.live)
     out.append(f'<div class="controls">{chrome.switch}{chrome.palette}</div>')
     return f'<aside class="about" aria-label="About this image">{"".join(out)}</aside>'
@@ -248,15 +255,3 @@ def _version(item: Item) -> str:
     shown = picture_html(item.picture, sizes="96px") if item.picture else initial(item.name)
     return (f'<a class="version" href="{escape(item.url)}"{CURRENT if item.current else ""}>'
             f'{shown}<span>{escape(item.name)}{star}</span></a>')
-
-
-def _text(text: Text) -> str:
-    if not text.rest:
-        return text.lead
-    return (f'{text.lead}<details class="more"><summary>{escape(text.more)}</summary>'
-            f"{text.rest}</details>")
-
-
-def _disclosure(name: str, html: str) -> str:
-    return (f'<details class="section"><summary>{escape(name)}{icon("down", 16)}</summary>'
-            f'<div class="prose">{html}</div></details>')

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from html import escape
@@ -138,19 +138,27 @@ def _number(path: Path) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def versions(root: Path, images: Iterable[Image], name: str, favorite: str | None,
-             current: Image | None, link: Callable[[Image], str],
+def versions(root: Path, catalog: Catalog, images: Iterable[Image], name: str,
+             favorite: str | None, current: Image | None, link: Callable[[Image], str],
              view: View = LIVE) -> tuple[Item, ...]:
     """The images of a subject or entry as small tiles, in order, each linking to its own
-    page; the shown one is current."""
+    page, with its sidecar's title as its detail; the shown one is current."""
     listed = in_order(images)
     labels = version_labels(listed)
     return tuple(
         Item(labels[image.path], link(image),
              picture(root, image, f"{name}, {labels[image.path].lower()}", view,
                      image.path.name == favorite),
-             current=image is current)
+             detail=sidecar_title(image, catalog), current=image is current)
         for image in listed)
+
+
+def around[T](items: Sequence[T], place: int) -> tuple[T | None, T | None]:
+    """The items before and after the one at `place`, the last leading back to the first;
+    none when it is the only one."""
+    if len(items) < 2:
+        return None, None
+    return items[place - 1], items[(place + 1) % len(items)]
 
 
 def position(images: list[Image], image: Image) -> str:
@@ -175,6 +183,12 @@ class About:
     prompt: Text | None
     sections: tuple[tuple[str, str], ...]  # name, HTML
     sidecar: str  # HTML
+
+
+def sidecar_title(image: Image, catalog: Catalog) -> str:
+    """The title of the image's sidecar, such as "Twilight lake meadow"; "" if none."""
+    read = read_sidecar(image.prompt, catalog) if image.prompt is not None else None
+    return read.title or "" if read is not None else ""
 
 
 def about(image: Image, catalog: Catalog, not_info: frozenset[str] = NOT_INFO) -> About:

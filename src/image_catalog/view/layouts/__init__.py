@@ -30,7 +30,7 @@ _LABELS = {Layout.WALL: "Wall", Layout.EXHIBITION: "Exhibition", Layout.CINEMA: 
 
 # The layouts that are built so far, in the switch's order. The others come later; until
 # then neither viewer nor export offers them.
-BUILT: tuple[Layout, ...] = (Layout.WALL,)
+BUILT: tuple[Layout, ...] = (Layout.WALL, Layout.EXHIBITION)
 DEFAULT = Layout.WALL
 
 
@@ -50,7 +50,8 @@ class Chrome:
 
 def render(layout: Layout, page: Page, chrome: Chrome) -> str:
     """The body of the page in this layout (HTML)."""
-    from image_catalog.view.layouts import wall  # each layout imports this module's types
+    # Each layout imports this module's types, so they are imported here.
+    from image_catalog.view.layouts import exhibition, wall
 
-    renderers = {Layout.WALL: wall.render}
+    renderers = {Layout.WALL: wall.render, Layout.EXHIBITION: exhibition.render}
     return renderers[layout](page, chrome)

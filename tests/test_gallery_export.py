@@ -18,6 +18,7 @@ from helpers import gallery_sidecar, write
 from image_catalog.errors import CatalogError
 from image_catalog.view.export import MANIFEST, THUMB_QUALITY, THUMB_WIDTH, relative_url
 from image_catalog.view.layouts import BUILT, Layout
+from image_catalog.view.parts import count
 from image_catalog.view.scan import ORIENTATION
 from image_catalog.view.themes import find_palette, palette_or_default
 
@@ -272,7 +273,8 @@ def test_the_command_writes_the_site_with_the_chosen_palette(root: Path, out: Pa
                                                              capsys: Capture) -> None:
     assert main(["export", str(out), "--gallery", str(root), "--palette", "graphite"]) == 0
     printed = capsys.readouterr().out
-    assert printed.startswith(f"Exported {len(PAGES)} pages in 1 layout and 6 images to ")
+    layouts = count(len(BUILT), "layout")
+    assert printed.startswith(f"Exported {len(PAGES)} pages in {layouts} and 6 images to ")
     assert "6 web copies and thumbnails encoded" in printed
     graphite = find_palette("graphite")
     assert graphite is not None

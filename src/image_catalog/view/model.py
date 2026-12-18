@@ -82,8 +82,10 @@ class Featured:
     title: str
     url: str
     picture: Picture | None
-    text: str = ""
-    facts: tuple[str, ...] = ()
+    text: str = ""  # a line under the title, such as the image's sidecar title
+    info: tuple[tuple[str, str], ...] = ()  # facts as name and value, such as "Prepared"
+    action: str = "Open"  # what its link says, such as "View the work"
+    caption: str = ""  # under the picture, when it isn't the title's own
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,7 @@ class Listing:
     title: str
     groups: tuple[Group, ...]
     byline: str = ""
+    eyebrow: str = ""  # what it is, such as "Collection" or "Series · 2 books"
     description: str = ""  # HTML
     blocks: tuple[str, ...] = ()  # HTML placed before the groups, such as reading progress
     stream: Stream | None = None
@@ -131,6 +134,17 @@ class Text:
 
 
 @dataclass(frozen=True)
+class Walk:
+    """Previous and next through the catalogue's subjects or entries, in its order and
+    across its collections or categories, as every layout but Wall walks them; the last
+    leads back to the first."""
+
+    up: Link  # the collection or series the page is in
+    previous: Link | None = None  # none when it is the only one
+    next: Link | None = None
+
+
+@dataclass(frozen=True)
 class Viewer:
     """A subject's or an entry's page, or one of its images' pages."""
 
@@ -141,8 +155,10 @@ class Viewer:
     subtitle: str = ""  # the shown image's sidecar title
     empty: str = ""  # what the picture's place says when there is none
     position: str = ""  # such as "5 of 6"
-    previous: Link | None = None
+    version: str = ""  # where the image is among its subject's, such as "Version 2 of 3"
+    previous: Link | None = None  # Wall's: the neighbouring images
     next: Link | None = None
+    walk: Walk | None = None  # the other layouts': the neighbouring subjects or entries
     neighbours: tuple[Item, ...] = ()
     neighbours_label: str = ""  # such as "All images"
     versions: tuple[Item, ...] = ()
@@ -183,6 +199,8 @@ class Site:
     groups: tuple[Count, ...]  # each with its number of images
     total: int  # images in all
     summary: str  # the footer's counts
+    group: str  # what one group is called, such as "collection"
+    subject: str  # what one subject is called, such as "subject" or "entry"
 
 
 @dataclass(frozen=True)

@@ -1,10 +1,11 @@
 """The content of each book-view page, in image_catalog's page model, for its layouts to
 render.
 
-The library page holds the series, each with its first pictures; a series page, its
-reading progress, books and notes, and its entries by category; an entry's page, its
-first picture (the favorite, or else the newest) beside its profile, as that picture's
-own page does. Previous and next walk the series' pictures in its page's order.
+The library page holds the series read last and the series, each with its first
+pictures; a series page, its reading progress, books and notes, and its entries by
+category; an entry's page, its first picture (the favorite, or else the newest) beside its
+profile, as that picture's own page does. Previous and next walk the series' pictures in
+its page's order in Wall, and its entries in the other layouts.
 
 Every value from the library is HTML-escaped here, and Markdown is rendered with raw HTML
 disabled, so a note can never inject markup or scripts. Images, prompts and favorites are
@@ -14,6 +15,7 @@ rendered as in every catalogue (image_catalog.view.parts).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -48,9 +50,10 @@ from image_catalog.view.model import (
     Prose,
     Site,
     Viewer,
+    Walk,
 )
 from image_catalog.view.parts import count, render_markdown
-from image_catalog.view.scan import Image, slug_title
+from image_catalog.view.scan import Image, prepared, slug_title
 from image_catalog.view.scan import read_text as _read
 
 NOTE_LABELS = {
@@ -67,7 +70,7 @@ REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 FIRST = 5  # how many entries the library page shows of each series
 NEIGHBOURS = 7  # how many entries the viewer's strip shows, the current one included
 NOT_INFO = frozenset({Field.COST, "Entity"})  # the page's title already names the entity
-EMPTY = Site("Library", "library", "Series", (), 0, "")
+EMPTY = Site("Library", "library", "Series", (), 0, "", "series", "entry")
 
 type Stop = tuple[Entity, Image | None]  # a place previous and next can go to
 
@@ -76,19 +79,28 @@ def describe_progress(series: Series) -> str:
     progress = series.progress
     if progress is None:
         return "Reading progress unavailable"
-    parts = []
+    said = _reading(series)
+    if progress.updated is not None:
+        said.append(f"updated {progress.updated.isoformat()}")
+    return " · ".join(said)
+
+
+def _reading(series: Series) -> list[str]:
+    """Where the reader is, such as ["Volume 2", "read through chapter 42"]."""
+    progress = series.progress
+    if progress is None:
+        return ["Reading progress unavailable"]
+    said = []
     if not series.standalone and progress.volume is not None:
-        parts.append(f"Volume {progress.volume}")
+        said.append(f"Volume {progress.volume}")
     if progress.status is Status.READING and progress.chapter is not None:
         part = f"part {progress.part}, " if progress.part is not None else ""
-        parts.append(f"read through {part}chapter {progress.chapter}")
+        said.append(f"read through {part}chapter {progress.chapter}")
     elif progress.status is Status.READING and progress.section is not None:
-        parts.append(f"read through section {progress.section}")
+        said.append(f"read through section {progress.section}")
     else:
-        parts.append(progress.status.value)
-    if progress.updated is not None:
-        parts.append(f"updated {progress.updated.isoformat()}")
-    return " · ".join(parts)
+        said.append(progress.status.value)
+    return said
 
 
 def site(library: Library) -> Site:
@@ -100,7 +112,7 @@ def site(library: Library) -> Site:
     groups = tuple(Count(series.title, _url(library, series.path, directory=True),
                          _pictures(series))
                    for series in library.series)
-    return Site("Library", "library", "Series", groups, pictures, summary)
+    return Site("Library", "library", "Series", groups, pictures, summary, "series", "entry")
 
 
 # Pages
@@ -113,11 +125,11 @@ def index_page(library: Library) -> Page:
     featured = None
     if read:  # the series whose reading progress was updated last
         _, last = max(read, key=lambda found: found[0])
-        pictured = next((entity for entity in last.entities if entity.images), None)
+        newest = _newest_picture(last)
         featured = Featured(
-            "Continue reading", last.title, _url(library, last.path, directory=True),
-            _picture(library, pictured, pictured.images[0]) if pictured else None,
-            describe_progress(last))
+            "Now reading", last.title, _url(library, last.path, directory=True),
+            _picture(library, *newest) if newest else None, _byline(last),
+            _progress_info(last), "Visit the series", newest[0].name if newest else "")
     rejected = (_rejected_section(library),) if library.rejected is not None else ()
     index = Index("Book library", groups,
                   lead="Characters, places and things from your books, up to where "
@@ -144,8 +156,10 @@ def series_page(library: Library, series: Series) -> Page:
         Group(slug_title(name), tuple(_entry_item(library, entity) for entity in entities),
               anchor=name)
         for name, entities in series.categories.items())
-    byline = series.author + (" · standalone" if series.standalone else "")
-    listing = Listing(series.title, groups, byline=byline, blocks=tuple(blocks),
+    eyebrow = ("Standalone" if series.standalone
+               else f"Series · {count(len(series.volumes), 'book')}")
+    listing = Listing(series.title, groups, byline=_byline(series), eyebrow=eyebrow,
+                      blocks=tuple(blocks),
                       empty="No characters, locations or other entities yet.")
     summary = " · ".join((count(_pictures(series), "picture"),
                           count(len(series.entities), "entry", "entries"),
@@ -233,6 +247,7 @@ def _viewer_page(library: Library, series: Series, entity: Entity,
     entries = series.entities
     here = entries.index(entity)
     start = max(0, min(here - NEIGHBOURS // 2, len(entries) - NEIGHBOURS))
+    before, after = parts.around(entries, here)
     description = parts.description(entity.description)
     shown: dict[str, Any] = {
         "previous": _link(library, stops[place - 1]) if place > 0 else None,
@@ -240,6 +255,8 @@ def _viewer_page(library: Library, series: Series, entity: Entity,
         "neighbours": tuple(_entry_item(library, other, current=other is entity)
                             for other in entries[start:start + NEIGHBOURS]),
         "neighbours_label": "Nearby entries",
+        "walk": Walk(Link(series.title, series_url), _entry_link(library, before),
+                     _entry_link(library, after)),
         "profile": parts.text(description, "Show the whole profile")
         if description.strip() else None,
         "profile_title": "Profile",
@@ -253,8 +270,10 @@ def _viewer_page(library: Library, series: Series, entity: Entity,
         shown |= {
             "subtitle": about.title,
             "position": parts.position(entity.images, image),
-            "versions": parts.versions(root, entity.images, entity.name, entity.favorite,
-                                       image, lambda version: parts.page_url(root, version)),
+            "version": parts.position(entity.images, image),
+            "versions": parts.versions(root, LIBRARY, entity.images, entity.name,
+                                       entity.favorite, image,
+                                       lambda version: parts.page_url(root, version)),
             "info": about.info, "prompt": about.prompt, "sections": about.sections,
             "sidecar": about.sidecar,
             "actions": parts.favorite_button(root, entity.favorite, image),
@@ -277,6 +296,12 @@ def _stops(series: Series) -> list[Stop]:
     return stops
 
 
+def _entry_link(library: Library, entity: Entity | None) -> Link | None:
+    if entity is None:
+        return None
+    return Link(entity.name, _url(library, entity.path, directory=True))
+
+
 def _link(library: Library, stop: Stop) -> Link:
     entity, image = stop
     if image is None:
@@ -292,6 +317,30 @@ def _name(entity: Entity, image: Image) -> str:
 
 
 # Pieces
+
+
+def _byline(series: Series) -> str:
+    return series.author + (" · standalone" if series.standalone else "")
+
+
+def _newest_picture(series: Series) -> tuple[Entity, Image] | None:
+    """The series' picture whose prompt was prepared last, with its entry."""
+    pictures = [(entity, image) for entity in series.entities for image in entity.images]
+    if not pictures:
+        return None
+    return max(pictures, key=lambda found: prepared(found[1]) or date.min)
+
+
+def _progress_info(series: Series) -> tuple[tuple[str, str], ...]:
+    """The reading progress and the series' counts, as name and value."""
+    info = [("Reading", ", ".join(_reading(series)))]
+    if series.progress is not None and series.progress.updated is not None:
+        info.append(("Updated", parts.day_label(series.progress.updated)))
+    info.append(("Books", str(len(series.volumes))))
+    if series.entities:
+        entries = count(len(series.entities), "entry", "entries")
+        info.append(("Pictures", f"{_pictures(series)}, of {entries}"))
+    return tuple(info)
 
 
 def _pictures(series: Series) -> int:
@@ -325,7 +374,7 @@ def _series_group(library: Library, series: Series) -> Group:
     return Group(series.title,
                  tuple(_entry_item(library, entity, with_category=True)
                        for entity in pictured[:FIRST]),
-                 url=url, byline=series.author + (" · standalone" if series.standalone else ""),
+                 url=url, byline=_byline(series),
                  facts=(describe_progress(series), " · ".join(counts)), total=entries,
                  more=more, empty="No pictures of this series yet. Its notes are on the series "
                                   "page.")

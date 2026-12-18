@@ -1,12 +1,13 @@
 """The content of each gallery view page, in image_catalog's page model, for its layouts to
 render.
 
-The home page holds the newest images and the collections; /all/, every image; a
-collection's page, its description and subjects; a subject's page, its first image (the
-favorite, or else the newest), as that image's own page does. Previous and next walk every
-image of the gallery, newest first. Images, prompts and favorites are rendered as in
-every catalogue (image_catalog.view.parts), which escapes every value from the gallery
-and renders Markdown without raw HTML.
+The home page holds the newest image, the newest images and the collections with their
+subjects; /all/, every image; a collection's page, its description and subjects; a
+subject's page, its first image (the favorite, or else the newest), as that image's own
+page does. Previous and next walk every image of the gallery, newest first, in Wall, and
+its subjects collection by collection in the other layouts. Images, prompts and favorites
+are rendered as in every catalogue (image_catalog.view.parts), which escapes every value
+from the gallery and renders Markdown without raw HTML.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from image_catalog.view.model import (
     Site,
     Stream,
     Viewer,
+    Walk,
 )
 from image_catalog.view.parts import LIVE, View, count, render_markdown
 from image_catalog.view.scan import Image, prepared
@@ -62,7 +64,8 @@ def site(gallery: Gallery) -> Site:
     groups = tuple(Count(collection.name, _url(gallery, collection.path),
                          collection.image_count)
                    for collection in gallery.collections)
-    return Site("Gallery", "gallery", "Collections", groups, images, summary)
+    return Site("Gallery", "gallery", "Collections", groups, images, summary, "collection",
+                "subject")
 
 
 def home_page(gallery: Gallery, view: View = LIVE) -> Page:
@@ -74,11 +77,15 @@ def home_page(gallery: Gallery, view: View = LIVE) -> Page:
     featured = None
     if every:
         collection, subject, image = every[0]
-        featured = Featured("Newest", subject.name, parts.page_url(gallery.root, image),
-                            _picture(gallery, subject, image, view), collection.name)
+        day = prepared(image)
+        info = (("Collection", collection.name),
+                *((("Prepared", parts.day_label(day)),) if day is not None else ()),
+                ("Versions", str(len(subject.images))))
+        featured = Featured("Newest work", subject.name, parts.page_url(gallery.root, image),
+                            _picture(gallery, subject, image, view),
+                            parts.sidecar_title(image, GALLERY), info, "View the work")
     hint = " Ask the gallery skill for an image, then reload this page." if view.live else ""
-    groups = tuple(_collection_group(gallery, collection, view)
-                   for collection in gallery.collections)
+    groups = tuple(_room(gallery, collection, view) for collection in gallery.collections)
     index = Index("All images" if len(every) <= NEWEST else "Newest images", groups,
                   featured=featured, stream=stream,
                   blocks=(_rejected_section(gallery),) if gallery.rejected is not None else (),
@@ -98,7 +105,7 @@ def all_page(gallery: Gallery, view: View = LIVE) -> Page:
 def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE) -> Page:
     description = parts.description(collection.description)
     listing = Listing(collection.name, (_collection_group(gallery, collection, view),),
-                      byline=" · ".join(_counts(collection)),
+                      byline=" · ".join(_counts(collection)), eyebrow="Collection",
                       description=render_markdown(description) if description.strip() else "")
     return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), listing,
                 site(gallery), current=_url(gallery, collection.path))
@@ -142,7 +149,7 @@ def rejected_subject_page(gallery: Gallery, rejected: RejectedCollection,
 
 
 def error_page(status: int, message: str) -> Page:
-    empty = Site("Gallery", "gallery", "Collections", (), 0, "")
+    empty = Site("Gallery", "gallery", "Collections", (), 0, "", "collection", "subject")
     return Page(str(status), (HOME,), Prose(f"<h1>{status}</h1><p>{escape(message)}</p>"),
                 empty)
 
@@ -161,6 +168,11 @@ def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
         "live": _rejected_link(gallery, subject) + parts.waiting_prompts(subject.pending)
         if view.live else "",
     }
+    subjects = [(group, each) for group in gallery.collections for each in group.subjects]
+    here = next(i for i, (_, each) in enumerate(subjects) if each is subject)
+    before, after = parts.around(subjects, here)
+    shown["walk"] = Walk(Link(collection.name, collection_url), _subject_link(gallery, before),
+                         _subject_link(gallery, after))
     title = f"{subject.name} · {collection.name}"
     picture = None
     if image is not None:
@@ -171,14 +183,15 @@ def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
         shown |= {
             "subtitle": about.title,
             "position": f"{place + 1} of {len(every)}",
+            "version": parts.position(subject.images, image),
             "previous": _link(gallery, every[place - 1]) if place > 0 else None,
             "next": _link(gallery, every[place + 1]) if place + 1 < len(every) else None,
             "neighbours": tuple(_image_item(gallery, found, view, current=found[2] is image)
                                 for found in _nearest(every, place)),
             "neighbours_label": "All images",
-            "versions": parts.versions(root, subject.images, subject.name, subject.favorite,
-                                       image, lambda version: parts.page_url(root, version),
-                                       view),
+            "versions": parts.versions(root, GALLERY, subject.images, subject.name,
+                                       subject.favorite, image,
+                                       lambda version: parts.page_url(root, version), view),
             "info": about.info, "prompt": about.prompt, "sections": about.sections,
             "sidecar": about.sidecar,
             "actions": parts.favorite_button(root, subject.favorite, image)
@@ -194,6 +207,12 @@ def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
 def _nearest(every: Sequence[Found], place: int) -> Sequence[Found]:
     start = max(0, min(place - NEIGHBOURS // 2, len(every) - NEIGHBOURS))
     return every[start:start + NEIGHBOURS]
+
+
+def _subject_link(gallery: Gallery, found: tuple[Collection, Subject] | None) -> Link | None:
+    if found is None:
+        return None
+    return Link(found[1].name, _url(gallery, found[1].path))
 
 
 def _link(gallery: Gallery, found: Found) -> Link:
@@ -226,14 +245,31 @@ def _image_item(gallery: Gallery, found: Found, view: View, current: bool = Fals
 
 def _collection_group(gallery: Gallery, collection: Collection, view: View) -> Group:
     items = tuple(
-        Item(subject.name, _url(gallery, subject.path),
-             _picture(gallery, subject, subject.images[0], view) if subject.images else None,
-             detail=count(len(subject.images), "image") if subject.images else "no images",
-             versions=len(subject.images))
+        _subject_item(gallery, subject, view,
+                      count(len(subject.images), "image") if subject.images else "no images")
         for subject in collection.subjects)
     return Group("Subjects", items, url=_url(gallery, collection.path),
                  byline=collection.name, facts=tuple(_counts(collection)),
                  empty="No subjects yet.")
+
+
+def _room(gallery: Gallery, collection: Collection, view: View) -> Group:
+    """A collection on the home page: its subjects, each with its first image's title."""
+    items = tuple(
+        _subject_item(gallery, subject, view,
+                      parts.sidecar_title(subject.images[0], GALLERY) if subject.images
+                      else "No images yet.")
+        for subject in collection.subjects)
+    return Group(collection.name, items, url=_url(gallery, collection.path),
+                 anchor=collection.path.name, facts=tuple(_counts(collection)),
+                 total=len(items), empty="No subjects yet.")
+
+
+def _subject_item(gallery: Gallery, subject: Subject, view: View, detail: str) -> Item:
+    """A subject's tile, with its first image: the favorite, or else the newest."""
+    return Item(subject.name, _url(gallery, subject.path),
+                _picture(gallery, subject, subject.images[0], view) if subject.images else None,
+                detail=detail, versions=len(subject.images))
 
 
 def _counts(collection: Collection | RejectedCollection) -> list[str]:
