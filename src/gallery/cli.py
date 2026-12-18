@@ -77,7 +77,7 @@ EXPORT_EPILOG = paragraphs(
     "export encodes only new images.",
     "never published: rejected images, anything in _incoming/ or _originals/, prompts "
     "waiting for an image, and the favorite buttons and palette menu. The site has one "
-    "palette, light or dark as the visitor's system says.",
+    "palette, light or dark as the visitor's system says (Cinema is always dark).",
     "Each layout's pages are in a folder of their own, such as wall/, and each page's "
     "layout switch links to the same page in the others; the root page is the home page of "
     "the layout --layout names. Only the pages are written once per layout; the images "
