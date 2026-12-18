@@ -1,0 +1,10 @@
+{
+  "name": "gallery",
+  "displayName": "Gallery",
+  "description": "A gallery of images made from your own ideas, grouped into collections and subjects, each image with its prompt: make them with Codex, another tool you choose, or a page where you bring back an image you made; add ones you already have; choose favorites; and browse it all in a local viewer.",
+  "author": { "name": "cheshire0xff" },
+  "repository": "https://github.com/cheshire0xff/cheshire-skills",
+  "license": "MIT",
+  "keywords": ["images", "image generation", "gallery"],
+  "dependencies": ["image-making"]
+}

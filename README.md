@@ -8,6 +8,7 @@ Claude Code plugins, in one marketplace:
 | --- | --- |
 | `image-making` | Makes images with Codex and your ChatGPT login, with another tool you choose, or through a page where you bring back an image you made in any generator; and lets you choose from several made at once |
 | `book-companion` | A spoiler-safe companion for your own EPUB library (below). It makes its images with `image-making` |
+| `gallery` | A [gallery](#gallery) of images made from your own ideas, grouped into collections and subjects, each image with its prompt, and a local viewer. It makes its images with `image-making` |
 
 Every plugin's commands come from one Python package. Install it with [uv](https://docs.astral.sh/uv/), and run the same command again to update it:
 
@@ -22,7 +23,7 @@ Then, in a Claude Code session, add the marketplace and install a plugin:
 /plugin install book-companion@cheshire0xff
 ```
 
-`book-companion` needs `image-making`, and Claude Code installs it along with `book-companion`. If yours doesn't, because it's an older version, install `image-making@cheshire0xff` as well. For images only, install just `image-making@cheshire0xff`.
+`book-companion` and `gallery` need `image-making`, and Claude Code installs it along with them. If yours doesn't, because it's an older version, install `image-making@cheshire0xff` as well. For images only, install just `image-making@cheshire0xff`.
 
 ## Book Companion
 
@@ -196,13 +197,40 @@ format = "avif"   # store PNGs as AVIF; "original", the default, stores them as 
 quality = 80      # the AVIF quality, 1 to 100 (default: 80)
 ```
 
-With `format = "avif"`, `book-library sidecar import` and `sidecar reject` store a PNG as an AVIF with full color resolution (4:4:4). JPEG, WebP, AVIF and GIF images are stored as they are, so nothing is compressed twice, and images already in the library aren't touched. Before anything moves, the AVIF is checked: it must decode, have the PNG's size, and look like it (a PSNR of at least 30 dB, which catches a broken encode). On 45 generated images, quality 80 made files about 10 times smaller than the PNGs, at 35 dB or more.
+With `format = "avif"`, `book-library sidecar import` and `sidecar reject` store a PNG as an AVIF with full color resolution (4:4:4). JPEG, WebP, AVIF and GIF images are stored as they are, so nothing is compressed twice. So are animated PNGs, which would keep only their first frame, and 16-bit greyscale ones, which converting would clip to white. Images already in the library aren't touched. Before anything moves, the AVIF is checked: it must decode, have the PNG's size, and look like it (a PSNR of at least 30 dB, which catches a broken encode). On 45 generated images, quality 80 made files about 10 times smaller than the PNGs, at 35 dB or more.
 
 The PNG is kept in `_originals/`, under the stored image's path, such as `_originals/books/<author>/<series>/characters/valka-onderra/pics/valka-portrait-v03.png`, and the command prints where. The first time, `_originals/` gets a `.gitignore`, so the originals stay out of Git; back them up another way if you want to keep them. An unknown setting or a bad value is refused, with the file and the setting named. Writing AVIF needs a Pillow whose wheels include it: 11.3 or later, on any system but Windows on ARM.
 
 AVIF images also work as reference pictures: Codex gets a PNG copy, with the same pixels, and the manual page shows one.
 
 A library can also have an `AGENTS.md` in its root, with its owner's own rules for it, such as how it is backed up. The skills read it before any other library work.
+
+## Gallery
+
+The `gallery` plugin keeps a gallery of images made from your own ideas, unrelated to any book: sci-fi scenes, dragons, original characters, whole worlds. Like a library, it's ordinary folders on your machine, with each image's prompt kept beside it. Install the plugin with `/plugin install gallery@cheshire0xff`; its command, `gallery`, comes with the package above. To see one, look at the small example gallery in [`examples/`](examples/README.md).
+
+Create your gallery: an empty folder with `gallery/` and `_incoming/images/` inside. Work in it, or tell the agent where it is, such as in your `~/.claude/CLAUDE.md`, so you can ask for images from any folder.
+
+```text
+<gallery>/
+├── AGENTS.md                   # optional: your own rules for it, such as how to publish it
+├── gallery.toml                # optional: its settings, as for a library (see "Library settings")
+├── gallery/
+│   ├── dragons/                # a collection: a theme,
+│   │   └── ember-wyrm/         # with a subject: one idea or thing
+│   │       ├── favorite.txt    # optional: its favorite image
+│   │       └── pics/           # its images and their prompt sidecars
+│   └── ashen-reach/            # or a world, whose description.md says how it looks
+├── _incoming/images/           # images waiting to be imported
+├── _originals/                 # originals of images stored in another format
+└── _rejected/                  # rejected images and their prompts
+```
+
+Ask for an image *for the gallery*: **`/gallery:gallery Make a dragon asleep on a hoard of glass for my gallery.`** Only requests that mention the gallery go into it. "Make me a dragon" makes an image with `image-making` and saves it in your Pictures folder; if you like it, ask **`/gallery:gallery Put that dragon in the gallery.`** The agent copies it in, and leaves your file where it is. You can also save an idea to make later.
+
+The agent puts the image in the collection you name, or the one that fits best, and says which. Its prompt sidecar keeps your idea apart from the agent's own creative choices, so you can see what came from you. The image is made as for the library: through the page, with Codex, or several at once to choose from, and the `skimpy` keyword works with the same limits (adult women only, never explicit). When you make an image of a recurring character or place your favorite, the agent offers to write its look into the subject's `description.md`, so later images match. A world's `description.md` says how the world looks.
+
+`gallery view` shows the gallery in your browser, at `http://127.0.0.1:8766/`: the newest images, going by the day each prompt was prepared, the collections, and each subject's images with their prompts. `--rejected` adds the rejected images. `gallery check` reports what the tools can't use, as `book-library check` does for a library, and a `gallery.toml` works as `library.toml` does. There is no publishing command yet; if your gallery's `AGENTS.md` says how to publish it, the agent follows that.
 
 ## Where things live
 
@@ -214,27 +242,32 @@ cheshire-skills/
 │   └── marketplace.json        # lets `/plugin marketplace add` install the plugins from this repo
 ├── plugins/
 │   ├── image-making/           # .claude-plugin/plugin.json + skills/generate-image/
-│   └── book-companion/         # .claude-plugin/plugin.json (it needs image-making) + skills/:
-│       ├── book-companion/     #   SKILL.md + shared library.md and spoiler-rules.md
-│       ├── book-import/
-│       ├── book-images/
-│       ├── book-memory-extraction/   # SKILL.md + condensing.md and memory-log.md
-│       ├── book-memory-factcheck-experimental/
-│       └── book-review/
-├── examples/library/           # a small example library of invented books
+│   ├── book-companion/         # .claude-plugin/plugin.json (it needs image-making) + skills/:
+│   │   ├── book-companion/     #   SKILL.md + shared library.md and spoiler-rules.md
+│   │   ├── book-import/
+│   │   ├── book-images/
+│   │   ├── book-memory-extraction/   # SKILL.md + condensing.md and memory-log.md
+│   │   ├── book-memory-factcheck-experimental/
+│   │   └── book-review/
+│   └── gallery/                # .claude-plugin/plugin.json (it needs image-making) + skills/gallery/
+├── examples/
+│   ├── library/                # a small example library of invented books
+│   └── gallery/                # a small example gallery
 ├── pyproject.toml, uv.lock     # uv project: the cheshire-skills package, with every command
 ├── src/
 │   ├── image_making/           # the image-tools command: codex (makes an image with Codex), manual and
 │   │                           # manual.html (the page for an image you make) and sheet (the numbered overview)
 │   ├── image_catalog/          # what image catalogues share: prompt sidecars; sidecar check, make, import and
-│   │                           # reject; the settings file and storing images as it says; and view/, the
-│   │                           # viewer's shell (server, page frame, palettes, image parts)
-│   └── book_companion/
-│       ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
-│       ├── search/             # the book-search command
-│       ├── convert/            # the book-convert command
-│       ├── library/            # the book-library command (the library check, sidecar new, and the other sidecar commands)
-│       └── view/               # the book-view command (local notes and image viewer: the library's scan, pages and routes)
+│   │                           # reject; the settings file and storing images as it says; the check's rules
+│   │                           # about images; and view/, the viewer's shell (server, page frame, palettes,
+│   │                           # image parts)
+│   ├── book_companion/
+│   │   ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
+│   │   ├── search/             # the book-search command
+│   │   ├── convert/            # the book-convert command
+│   │   ├── library/            # the book-library command (the library check, sidecar new, and the other sidecar commands)
+│   │   └── view/               # the book-view command (local notes and image viewer: the library's scan, pages and routes)
+│   └── gallery/                # the gallery command: its sidecar template, sidecar new, check, and view's scan, pages and routes
 └── tests/
 ```
 
@@ -271,6 +304,7 @@ Then in a Claude Code session:
 ```text
 /plugin marketplace add <path-to-this-repo>
 /plugin install book-companion@cheshire0xff
+/plugin install gallery@cheshire0xff
 ```
 
 Plugins from a local marketplace load from the working copy itself, so edits to the skills apply after `/reload-plugins` or at the next session. Don't also link the skill folders into `~/.claude/skills/`, or each skill loads twice.

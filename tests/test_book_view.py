@@ -16,11 +16,11 @@ from urllib.parse import quote, urlencode
 import pytest
 
 from book_companion.core.sidecar import LIBRARY
-from book_companion.view import cli
 from book_companion.view.app import PALETTE_COOKIE, App
 from book_companion.view.cli import main
 from image_catalog import rejects
 from image_catalog.rejects import Rejection
+from image_catalog.view import server as view_server
 from image_catalog.view.layout import PALETTE_PATH
 from image_catalog.view.parts import FAVORITE_PATH
 from image_catalog.view.server import _origins, make_server
@@ -462,7 +462,7 @@ def test_the_command_shows_rejected_images_only_when_asked(
         apps.append(app)
         raise OSError("not starting a server in this test")
 
-    monkeypatch.setattr(cli, "make_server", stop)
+    monkeypatch.setattr(view_server, "make_server", stop)
     assert main([str(library), "--no-browser", *options]) == 2
     assert [app.rejected for app in apps] == [expected]
 

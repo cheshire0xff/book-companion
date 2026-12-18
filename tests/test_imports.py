@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-CATALOGUES = ("book_companion",)
+CATALOGUES = ("book_companion", "gallery")
 MODULES = ("image_making", "image_catalog", *CATALOGUES)
 
 CHECK = """

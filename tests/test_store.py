@@ -288,3 +288,33 @@ def test_the_viewer_serves_an_avif_as_image_avif(avif_library: Path) -> None:
     response = App(avif_library).handle(Request.parse("GET", f"/{MIRA}/pics/{stored.name}"))
     assert (response.status, response.content_type) == (200, "image/avif")
     assert response.body == stored.read_bytes()
+
+
+def test_a_16_bit_greyscale_png_is_stored_as_it_is(avif_library: Path) -> None:
+    """Converting it would clip every value above 255 to white."""
+    grey = Image.new("I;16", (32, 8))
+    grey.putdata([x * 2000 for _ in range(8) for x in range(32)])
+    path = staged(avif_library, "mira-armored-v01.png", b"")
+    grey.save(path)
+    content = path.read_bytes()
+    imported = sidecars.import_image(ARMORED, LIBRARY)
+    assert imported.image.suffix == ".png" and imported.original is None
+    assert imported.image.read_bytes() == content
+
+
+def test_an_animated_png_is_stored_as_it_is(avif_library: Path) -> None:
+    """An AVIF would keep only its first frame."""
+    frames = [Image.new("RGB", (16, 16), color) for color in ("red", "blue")]
+    path = staged(avif_library, "mira-armored-v01.png", b"")
+    frames[0].save(path, save_all=True, append_images=frames[1:])
+    content = path.read_bytes()
+    imported = sidecars.import_image(ARMORED, LIBRARY)
+    assert imported.image.suffix == ".png" and imported.original is None
+    assert imported.image.read_bytes() == content
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "LA", "P"])
+def test_other_8_bit_pngs_are_converted(avif_library: Path, mode: str) -> None:
+    Image.new(mode, (16, 16)).save(staged(avif_library, "mira-armored-v01.png", b""))
+    imported = sidecars.import_image(ARMORED, LIBRARY)
+    assert imported.image.suffix == ".avif" and imported.original is not None

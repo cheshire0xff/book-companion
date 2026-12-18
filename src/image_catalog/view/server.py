@@ -1,12 +1,17 @@
-"""The local HTTP server: adapts http.server requests to the application."""
+"""The local HTTP server: adapts http.server requests to the application, and runs it
+for a catalogue's view command."""
 
 from __future__ import annotations
 
+import argparse
 import socketserver
 import sys
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Protocol
 
+from image_catalog.errors import CatalogError
 from image_catalog.view.web import Request, Response
 
 HOST = "127.0.0.1"  # this computer only
@@ -88,6 +93,36 @@ def make_server(app: Application, port: int) -> ThreadingHTTPServer:
 
     server = _Server((HOST, port), Handler)
     return server
+
+
+def port_number(value: str) -> int:
+    """A port number from the command line (argparse type)."""
+    if not value.isdigit() or not 0 <= int(value) <= 65535:
+        raise argparse.ArgumentTypeError(f"expected a port number 0-65535, got {value!r}")
+    return int(value)
+
+
+def open_server(app: Application, port: int) -> ThreadingHTTPServer:
+    """The server for a viewer, or a CatalogError that says what to do."""
+    try:
+        return make_server(app, port)
+    except OSError as exc:
+        raise CatalogError(f"Could not serve on port {port}: {exc.strerror or exc}. "
+                           "Choose another with --port.") from exc
+
+
+def serve(server: ThreadingHTTPServer, root: Path, browser: bool) -> None:
+    """Print the address, open it in a browser unless told not to, and serve until
+    Ctrl+C."""
+    url = f"http://{HOST}:{server.server_port}/"
+    print(f"Serving {root} at {url}  (Ctrl+C to stop)", flush=True)
+    if browser:
+        webbrowser.open(url)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("Stopped.")
 
 
 def _origins(port: int) -> set[str]:

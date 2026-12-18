@@ -4,7 +4,9 @@ sidecar import stores an image in its sidecar's pics/, and sidecar reject in _re
 both through `store`. By default an image is stored exactly as it was made. With
 `format = "avif"`, a PNG is stored as AVIF instead, and the PNG is kept in _originals/,
 under the stored image's path from the root. Other images are always stored as they are,
-so nothing is compressed twice.
+so nothing is compressed twice, and so are PNGs that would lose more than detail: an
+animated PNG, which would keep only its first frame, and a 16-bit greyscale one, which
+converting would clip to white.
 
 A conversion is checked before anything is written: the AVIF must decode, have the
 PNG's size and look like it (a PSNR of at least MIN_PSNR, which catches a broken encode).
@@ -28,6 +30,10 @@ from image_catalog.layout import ORIGINALS
 from image_catalog.settings import ImageFormat, Images
 
 CONVERTED = frozenset({".png"})  # what format = "avif" converts; the rest is kept as it is
+# The modes Pillow reads PNGs into that convert to RGB or RGBA without loss (it reads
+# 16-bit colour as RGB, scaled). Others, such as I;16 for 16-bit greyscale, would be
+# clipped, so those PNGs are stored as they are.
+EIGHT_BIT = frozenset({"1", "L", "LA", "P", "PA", "RGB", "RGBA"})
 AVIF = ".avif"
 MIN_PSNR = 30.0  # dB; quality 80 scored 35.4 at worst on 45 of the owner's images
 ORIGINALS_IGNORE = "# Originals of images stored in another format stay out of Git.\n*\n"
@@ -71,6 +77,8 @@ def _converted(image: Path, images: Images) -> bytes | None:
         raise CatalogError("the settings store images as AVIF, but this Pillow can't write "
                            "AVIF; install a Pillow whose wheels include it (11.3 or later).")
     with _opened(image) as source:
+        if source.mode not in EIGHT_BIT or getattr(source, "is_animated", False):
+            return None
         picture = source if source.mode in ("RGB", "RGBA") else source.convert(
             "RGBA" if source.has_transparency_data else "RGB")
         buffer = io.BytesIO()

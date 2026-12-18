@@ -37,8 +37,9 @@ from book_companion.core.progress import Progress, parse_progress
 from book_companion.core.structure import Book, load_book, summarize
 from book_companion.core.target import Target, Volume
 from book_companion.library.entities import check_entities
-from book_companion.library.findings import Code, Finding, Group, Report, relative
+from book_companion.library.findings import IMAGE_RULES, Code, Finding, Group, Report, relative
 from book_companion.library.names import check_slug
+from image_catalog.check import Waiting, check_incoming
 
 OLD_VOLUMES = "books"  # what a series' volumes/ folder was called before
 
@@ -283,34 +284,14 @@ def _detail(error: BookError, path: Path) -> str:
 
 # -- _incoming/ --------------------------------------------------------------------
 
+WAITING = (
+    Waiting(INCOMING_EPUBS, frozenset({".epub"}), "an EPUB", "EPUBs",
+            "Import it with book-import."),
+    Waiting(INCOMING_IMAGES, IMAGE_SUFFIXES, "an image", "images",
+            "Import it with book-images."),
+)
+
+
 def _incoming(incoming: Path) -> list[Finding]:
     """What waits in _incoming/ to be imported."""
-    kinds = {
-        INCOMING_EPUBS: (frozenset({".epub"}), "an EPUB", "Import it with book-import."),
-        INCOMING_IMAGES: (IMAGE_SUFFIXES, "an image", "Import it with book-images."),
-    }
-    found: list[Finding] = []
-    for entry in _visible(incoming):
-        kind = kinds.get(entry.name) if entry.is_dir() else None
-        if kind is None:
-            found.append(Finding(Code.STRAY_FILE, entry,
-                                 f"{INCOMING}/ holds only {INCOMING_EPUBS}/ and "
-                                 f"{INCOMING_IMAGES}/.",
-                                 f"Move EPUBs into {INCOMING}/{INCOMING_EPUBS}/ and images into "
-                                 f"{INCOMING}/{INCOMING_IMAGES}/."))
-            continue
-        suffixes, what, fix = kind
-        for path in _visible(entry):
-            if path.is_file() and path.suffix.lower() in suffixes:
-                found.append(Finding(Code.INCOMING, path, f"{what} waiting to be imported.", fix))
-            else:
-                found.append(Finding(Code.STRAY_FILE, path, f"not {what}.",
-                                     f"Move it out of {INCOMING}/{entry.name}/."))
-    return found
-
-
-def _visible(directory: Path) -> list[Path]:
-    """A folder's entries, sorted, without hidden ones such as .gitkeep."""
-    if not directory.is_dir():
-        return []
-    return sorted(path for path in directory.iterdir() if not path.name.startswith("."))
+    return check_incoming(incoming, WAITING, IMAGE_RULES)
