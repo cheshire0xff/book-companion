@@ -67,7 +67,6 @@ NOTE_LABELS = {
 
 HOME = Crumb("Library", "/")
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
-FIRST = 5  # how many entries the library page shows of each series
 NEIGHBOURS = 7  # how many entries the viewer's strip shows, the current one included
 NOT_INFO = frozenset({Field.COST, "Entity"})  # the page's title already names the entity
 EMPTY = Site("Library", "library", "Series", (), 0, "", "series", "entry")
@@ -158,9 +157,13 @@ def series_page(library: Library, series: Series) -> Page:
         for name, entities in series.categories.items())
     eyebrow = ("Standalone" if series.standalone
                else f"Series · {count(len(series.volumes), 'book')}")
+    shown = parts.backdrop((entity, image) for entity in series.entities
+                           for image in entity.images)
     listing = Listing(series.title, groups, byline=_byline(series), eyebrow=eyebrow,
                       blocks=tuple(blocks),
-                      empty="No characters, locations or other entities yet.")
+                      empty="No characters, locations or other entities yet.",
+                      backdrop=_picture(library, *shown) if shown else None,
+                      backdrop_of=_entry_link(library, shown[0]) if shown else None)
     summary = " · ".join((count(_pictures(series), "picture"),
                           count(len(series.entities), "entry", "entries"),
                           count(len(series.volumes), "book")))
@@ -373,7 +376,7 @@ def _series_group(library: Library, series: Series) -> Group:
                 else "Open the series", url)
     return Group(series.title,
                  tuple(_entry_item(library, entity, with_category=True)
-                       for entity in pictured[:FIRST]),
+                       for entity in pictured),
                  url=url, byline=_byline(series),
                  facts=(describe_progress(series), " · ".join(counts)), total=entries,
                  more=more, empty="No pictures of this series yet. Its notes are on the series "

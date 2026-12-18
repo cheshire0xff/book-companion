@@ -41,6 +41,7 @@ from image_catalog.view.model import (
 from image_catalog.view.parts import count, day_label, picture_html
 
 TILE_SIZES = "(max-width: 700px) 100vw, 40vw"  # how wide a tile is at most, for srcset
+ROW = 5  # how many of a group's items a home page's row shows, at most
 
 
 def render(page: Page, chrome: Chrome) -> str:
@@ -125,7 +126,7 @@ def _series_row(group: Group) -> str:
             f'{icon("right", 16)}</a>' if group.more else "")
     byline = f'<span class="byline">{escape(group.byline)}</span>' if group.byline else ""
     facts = f'<p class="facts">{escape(" · ".join(group.facts))}</p>' if group.facts else ""
-    body = (_rows(list(group.items)) if group.items
+    body = (_rows(list(group.items[:ROW])) if group.items
             else f'<p class="empty-note">{escape(group.empty)}</p>' if group.empty else "")
     return (f'<section class="group" aria-label="{name}"><div class="group-head">'
             f"<h2>{title}</h2>{byline}{more}</div>{facts}{body}</section>")

@@ -27,6 +27,7 @@ from image_catalog.view.scan import (
     fields,
     image_size,
     link_path,
+    prepared,
     read_sidecar,
     read_text,
 )
@@ -159,6 +160,16 @@ def around[T](items: Sequence[T], place: int) -> tuple[T | None, T | None]:
     if len(items) < 2:
         return None, None
     return items[place - 1], items[(place + 1) % len(items)]
+
+
+def backdrop[T](found: Iterable[tuple[T, Image]]) -> tuple[T, Image] | None:
+    """The picture to show behind a collection's or series' title, with its subject or
+    entry: the newest wide one, by the day its prompt was prepared, or else the newest."""
+    every = list(found)
+    wide = [pair for pair in every
+            if (size := image_size(pair[1].path)) is not None and size[0] > size[1]]
+    shown = wide or every
+    return max(shown, key=lambda pair: prepared(pair[1]) or date.min) if shown else None
 
 
 def position(images: list[Image], image: Image) -> str:

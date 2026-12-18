@@ -87,6 +87,11 @@ def disclosure(name: str, html: str) -> str:
             f'<div class="prose">{html}</div></details>')
 
 
+def plural(word: str) -> str:
+    """A noun's plural, such as "entries" for "entry"."""
+    return word[:-1] + "ies" if word.endswith("y") else word + "s"
+
+
 def initial(name: str) -> str:
     """A stand-in for a missing picture: the name's first letter."""
     return f'<span class="no-picture" aria-hidden="true">{escape(name[:1])}</span>'

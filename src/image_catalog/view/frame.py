@@ -37,7 +37,7 @@ def document(page: Page, palette: Palette, path: str, layout: Layout = Layout.WA
 <link rel="icon" href="{assets.url("icon.svg")}" type="image/svg+xml">
 <link rel="stylesheet" href="{assets.url("style.css")}">
 <style>
-{palette.css()}
+{palette.css(dark=layout.dark)}
 </style>
 </head>
 <body>

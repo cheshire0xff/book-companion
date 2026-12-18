@@ -24,13 +24,18 @@ class Layout(StrEnum):
     def label(self) -> str:
         return _LABELS[self]
 
+    @property
+    def dark(self) -> bool:
+        """Whether the layout is always dark, whatever the system's setting."""
+        return self is Layout.CINEMA
+
 
 _LABELS = {Layout.WALL: "Wall", Layout.EXHIBITION: "Exhibition", Layout.CINEMA: "Cinema",
            Layout.SHEET: "Contact sheet"}
 
 # The layouts that are built so far, in the switch's order. The others come later; until
 # then neither viewer nor export offers them.
-BUILT: tuple[Layout, ...] = (Layout.WALL, Layout.EXHIBITION)
+BUILT: tuple[Layout, ...] = (Layout.WALL, Layout.EXHIBITION, Layout.CINEMA)
 DEFAULT = Layout.WALL
 
 
@@ -51,7 +56,8 @@ class Chrome:
 def render(layout: Layout, page: Page, chrome: Chrome) -> str:
     """The body of the page in this layout (HTML)."""
     # Each layout imports this module's types, so they are imported here.
-    from image_catalog.view.layouts import exhibition, wall
+    from image_catalog.view.layouts import cinema, exhibition, wall
 
-    renderers = {Layout.WALL: wall.render, Layout.EXHIBITION: exhibition.render}
+    renderers = {Layout.WALL: wall.render, Layout.EXHIBITION: exhibition.render,
+                 Layout.CINEMA: cinema.render}
     return renderers[layout](page, chrome)

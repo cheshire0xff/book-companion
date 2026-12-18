@@ -104,9 +104,14 @@ def all_page(gallery: Gallery, view: View = LIVE) -> Page:
 
 def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE) -> Page:
     description = parts.description(collection.description)
+    shown = parts.backdrop((subject, image) for subject in collection.subjects
+                           for image in subject.images)
     listing = Listing(collection.name, (_collection_group(gallery, collection, view),),
                       byline=" · ".join(_counts(collection)), eyebrow="Collection",
-                      description=render_markdown(description) if description.strip() else "")
+                      description=render_markdown(description) if description.strip() else "",
+                      backdrop=_picture(gallery, *shown, view) if shown else None,
+                      backdrop_of=_subject_link(gallery, (collection, shown[0]))
+                      if shown else None)
     return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), listing,
                 site(gallery), current=_url(gallery, collection.path))
 
@@ -188,7 +193,7 @@ def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
             "next": _link(gallery, every[place + 1]) if place + 1 < len(every) else None,
             "neighbours": tuple(_image_item(gallery, found, view, current=found[2] is image)
                                 for found in _nearest(every, place)),
-            "neighbours_label": "All images",
+            "neighbours_label": "Nearby images",
             "versions": parts.versions(root, GALLERY, subject.images, subject.name,
                                        subject.favorite, image,
                                        lambda version: parts.page_url(root, version), view),

@@ -2,8 +2,9 @@
 
 The stylesheet (static/style.css) uses only the CSS custom properties named by
 `Colors`; a palette supplies their values for light and dark mode, and the
-browser picks the mode from the system setting. Add a palette by adding an
-entry to PALETTES; the tests check every palette for readable contrast.
+browser picks the mode from the system setting, unless the layout is always dark
+(Cinema). Add a palette by adding an entry to PALETTES; the tests check every
+palette for readable contrast.
 """
 
 from __future__ import annotations
@@ -40,7 +41,11 @@ class Palette:
     light: Colors
     dark: Colors
 
-    def css(self) -> str:
+    def css(self, dark: bool = False) -> str:
+        """The properties for light and dark mode, as the system setting says; with
+        `dark`, the dark ones only."""
+        if dark:
+            return f":root {{ color-scheme: dark; {self.dark.declarations()} }}"
         return (f":root {{ {self.light.declarations()} }}\n"
                 f"@media (prefers-color-scheme: dark) {{ :root {{ {self.dark.declarations()} }} }}")
 

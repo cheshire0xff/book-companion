@@ -122,6 +122,8 @@ class Listing:
     blocks: tuple[str, ...] = ()  # HTML placed before the groups, such as reading progress
     stream: Stream | None = None
     empty: str = ""
+    backdrop: Picture | None = None  # one of its pictures, for a layout that shows one behind it
+    backdrop_of: Link | None = None  # the subject or entry that picture is of
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ class Viewer:
     next: Link | None = None
     walk: Walk | None = None  # the other layouts': the neighbouring subjects or entries
     neighbours: tuple[Item, ...] = ()
-    neighbours_label: str = ""  # such as "All images"
+    neighbours_label: str = ""  # such as "Nearby images"
     versions: tuple[Item, ...] = ()
     info: tuple[tuple[str, str], ...] = ()  # the sidecar's header fields, as name and value
     profile: Text | None = None  # the subject's or entry's description

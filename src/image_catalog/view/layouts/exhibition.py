@@ -23,6 +23,7 @@ from image_catalog.view.layouts.common import (
     footer,
     header,
     initial,
+    plural,
     text,
 )
 from image_catalog.view.model import (
@@ -62,10 +63,6 @@ def render(page: Page, chrome: Chrome) -> str:
 def _subject(site: Site) -> str:
     """What the layout calls a subject: a gallery's subjects are its works."""
     return "work" if site.subject == "subject" else site.subject
-
-
-def _plural(word: str) -> str:
-    return word[:-1] + "ies" if word.endswith("y") else word + "s"
 
 
 # Home pages
@@ -177,7 +174,7 @@ def _section(site: Site, group: Group) -> str:
             else f'<p class="empty-note">{escape(group.empty)}</p>' if group.empty else "")
     return (f'<section class="room listed"{anchor} aria-label="{escape(group.name)}">'
             f'<div class="room-head"><h2 class="display">{escape(group.name)}</h2>'
-            f"<span>{count(total, noun, _plural(noun))}</span></div>{body}</section>")
+            f"<span>{count(total, noun, plural(noun))}</span></div>{body}</section>")
 
 
 def _total(group: Group) -> int:
@@ -300,4 +297,4 @@ def _walk(site: Site, viewer: Viewer) -> str:
         f'</span><span class="display">{escape(link.label)}</span></a>'
         if link is not None else f'<span class="{css}"></span>'
         for css, label, link in stops)
-    return f'<nav class="walk" aria-label="More {_plural(noun)}">{links}</nav>'
+    return f'<nav class="walk" aria-label="More {plural(noun)}">{links}</nav>'

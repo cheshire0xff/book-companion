@@ -301,9 +301,10 @@ def test_the_root_page_is_the_home_page_of_the_chosen_layout(root: Path, out: Pa
     home = (out / "index.html").read_text(encoding="utf-8")
     assert f'data-layout="{BUILT[0]}"' in home and "<h1>All images</h1>" in home
     assert f'href="{BUILT[0]}/gallery/dragons/"' in home
-    assert set(Layout) > set(BUILT)  # the others are not built yet: no --layout for them
+    unbuilt = [layout for layout in Layout if layout not in BUILT]
+    assert unbuilt  # not built yet, so --layout refuses it
     with pytest.raises(SystemExit):
-        main(["export", str(out), "--gallery", str(root), "--layout", "cinema"])
+        main(["export", str(out), "--gallery", str(root), "--layout", unbuilt[0]])
 
 
 def test_no_page_or_static_file_has_a_script(root: Path, out: Path) -> None:
