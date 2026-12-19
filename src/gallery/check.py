@@ -3,9 +3,11 @@ it is, grouped by collection.
 
 It only reads: it never moves, fixes or deletes anything. Most of its rules work as in
 every catalogue (image_catalog.check): folder names, what a subject's pics/ holds, and
-what waits in _incoming/. Its own rule is that images sit two levels down, in
+what waits in _incoming/. Its own rules are that images sit two levels down, in
 gallery/<collection>/<subject>/pics/: it reports a pics/ folder at any other depth, where
-the viewer wouldn't show its images.
+the viewer wouldn't show its images; and that a subject holds something: it reports a
+subject folder without a single file, such as one left behind when its only image was
+rejected, which the viewer would show as a subject without images.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ class Code(StrEnum):
 
     SLUG = "slug"
     MISPLACED_PICS = "misplaced-pics"
+    EMPTY_SUBJECT = "empty-subject"
     IMAGE_WITHOUT_PROMPT = "image-without-prompt"
     BAD_SIDECAR = "bad-sidecar"
     MISSING_REFERENCE = "missing-reference"
@@ -47,6 +50,10 @@ RULES: dict[Code, Rule] = {
         Severity.WARNING,
         "a pics/ folder anywhere but directly in a subject, as in "
         "gallery/<collection>/<subject>/pics/; the viewer doesn't look in it"),
+    Code.EMPTY_SUBJECT: Rule(
+        Severity.WARNING,
+        "a subject folder without a single file in it (no image, prompt or description), "
+        "such as one left behind when its only image was rejected"),
     Code.IMAGE_WITHOUT_PROMPT: Rule(
         Severity.WARNING, "an image in pics/ without its <name>.prompt.md sidecar"),
     Code.BAD_SIDECAR: Rule(
@@ -109,12 +116,23 @@ def _collection(root: Path, collection: Path) -> list[Finding]:
             found.append(_misplaced(subject))
             continue
         found += check_slug(subject, IMAGE_RULES)
+        if _holds_nothing(subject):
+            found.append(Finding(Code.EMPTY_SUBJECT, subject,
+                                 "an empty subject: no image, prompt or description.",
+                                 "Delete the folder, if the user agrees."))
         if (subject / PICS).is_dir():
             found += check_pics(root, subject / PICS, IMAGE_RULES)
         for inner in subdirs(subject):
             if inner.name != PICS:
                 found += _pics_below(inner)
     return found
+
+
+def _holds_nothing(folder: Path) -> bool:
+    """Whether a folder has no files, in it or in its folders, but hidden ones; so
+    deleting it loses nothing."""
+    return not any(path.is_file() and not path.name.startswith(".")
+                   for path in folder.rglob("*"))
 
 
 def _pics_below(folder: Path) -> list[Finding]:

@@ -61,7 +61,7 @@ Allow up to 10 minutes:
 image-tools codex <prompt file> --output <new file>.png
 ```
 
-- Add `--reference <picture>` for each reference picture, up to 5, in the order the prompt mentions them.
+- Add `--reference <picture>` for each reference picture, up to 5, in the order the prompt mentions them. Give each one as it is, AVIF included: Codex gets a PNG copy of an AVIF one, with the same pixels, so don't convert it yourself.
 - It runs Codex once, and tells it to use the prompt word for word and give every reference picture to the image tool. It gives Codex only the prompt, its own instructions and copies of the pictures without their original names. Codex adds its usual context, such as the path of the temporary folder it runs in. It removes API keys from Codex's environment.
 - It saves an exact copy of Codex's image, and prints the paths of the copy and of the original, which Codex keeps.
 - If it says that Codex isn't installed or isn't signed in with ChatGPT, nothing was made or used. Don't install it or sign in. Tell the user. For a single image, offer the manual page instead.
@@ -78,7 +78,7 @@ Run it in the background, because it waits until the user finishes on the page, 
 image-tools manual <prompt file> --output <new file>.png
 ```
 
-- Add `--reference <picture>` for each reference picture, in the order the prompt mentions them. The page shows each one, with a button that copies it, ready to paste into the generator.
+- Add `--reference <picture>` for each reference picture, in the order the prompt mentions them. The page shows each one, with a button that copies it, ready to paste into the generator. It shows an AVIF one as a PNG copy, so give it as it is here too.
 - It opens the page in the user's browser, and prints its address. Tell the user the page is open, and give them the address in case no tab appeared. Then wait for the command to finish; don't check on it in the meantime.
 - The user copies the prompt, makes the image, and brings it back by dropping the downloaded file on the page, pasting it, choosing it, or saving it into the output's folder. They can add the image model, the cost and the prompt they used, if they changed it.
 - It saves the image unchanged, with its own extension in place of `.png` if it's another type, and never overwrites a file. It prints `Saved:` with the path, `From:` with where the image came from, and `Image model:`, `Cost:` and `Changed prompt:` for what the user filled in.

@@ -4,7 +4,8 @@ check walks the gallery and reports, one line each, what the tools and skills ca
 as it is, with its path and what to do about it, grouped by collection. sidecar new
 creates a prompt sidecar for the gallery skill; sidecar check, make, import and reject
 work as in every catalogue (image_catalog.cli). view serves the gallery's pages in the
-user's browser, on this computer only.
+user's browser, on this computer only. export writes the same pages as a static website,
+without the rejected images or anything waiting.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from pathlib import Path
 from gallery.app import App
 from gallery.catalog import CONTENT, GALLERY, Keyword
 from gallery.check import RULES, check_gallery
+from gallery.export import export
 from gallery.sidecars import NewSidecar, create
 from image_catalog import check
 from image_catalog.check import Severity
@@ -29,10 +31,15 @@ from image_catalog.cli import (
     add_sidecar_parser,
     paragraphs,
     run_sidecar,
+    shown,
     utf8_streams,
 )
 from image_catalog.errors import CatalogError
+from image_catalog.view.export import CACHE, MANIFEST, Summary
+from image_catalog.view.layouts import BUILT, DEFAULT, Layout
+from image_catalog.view.parts import count
 from image_catalog.view.server import open_server, port_number, serve
+from image_catalog.view.themes import DEFAULT_PALETTE, PALETTES, find_palette
 
 PROGRAM = Program("gallery", GALLERY, "gallery")
 DEFAULT_PORT = 8766  # one past book-view's, so both can run at once
@@ -61,11 +68,36 @@ NEW_EPILOG = paragraphs(
     "reports them until they are filled in.",
     "exit status: 0 if the sidecar was created, 2 if not.")
 
+EXPORT_EPILOG = paragraphs(
+    "published: the pages of gallery view (the home page, every image, each collection, "
+    "each subject that has images and each image's own page), the kept images with their "
+    "prompts, and the descriptions. "
+    "A PNG is shown through a WebP web copy; other images are copied as they are. Every "
+    f"image gets a WebP thumbnail. Web copies and thumbnails are cached in {CACHE}/, so an "
+    "export encodes only new images.",
+    "never published: rejected images, anything in _incoming/ or _originals/, prompts "
+    "waiting for an image, and the favorite buttons and palette menu. The site has one "
+    "palette, light or dark as the visitor's system says (Cinema is always dark).",
+    "Each layout's pages are in a folder of their own, such as wall/, and each page's "
+    "layout switch links to the same page in the others; the root page is the home page of "
+    "the layout --layout names. Only the pages are written once per layout; the images "
+    "and other files are shared.",
+    "Links are relative, so the site works from any folder a web server serves, such as a "
+    "GitHub Pages site under /<repository>/. The folder gets a .nojekyll file, for GitHub "
+    "Pages.",
+    f"Exporting again into the same folder replaces the earlier export: its {MANIFEST} "
+    "lists what it wrote, files that haven't changed are left alone, "
+    "and only files it wrote before and no longer produces are removed. Other files and "
+    ".git are never touched, and a file it didn't write is never overwritten. FOLDER can't "
+    "be the gallery itself, or inside gallery/ or another of its own folders.",
+    "exit status: 0 if the site was written, 2 if not.")
+
 
 class Command(StrEnum):
     CHECK = "check"
     SIDECAR = "sidecar"
     VIEW = "view"
+    EXPORT = "export"
 
 
 def _folder_argument(parser: argparse.ArgumentParser) -> None:
@@ -125,6 +157,25 @@ def build_parser() -> argparse.ArgumentParser:
                            "and why they were rejected")
     view.add_argument("--no-browser", action="store_true",
                       help="only print the address; don't open a browser")
+
+    export_parser = sub.add_parser(
+        Command.EXPORT, help="write the gallery as a static website",
+        description="Write the gallery's pages, images and thumbnails into FOLDER, as a "
+                    "static website for any web host. It changes nothing in the gallery "
+                    f"but its {CACHE}/.",
+        epilog=EXPORT_EPILOG, formatter_class=FORMATTER)
+    export_parser.add_argument("folder", type=Path, metavar="FOLDER",
+                               help="where to write the site; created if missing")
+    export_parser.add_argument("--gallery", type=Path, default=Path("."),
+                               help=f"the gallery folder, the one that holds {CONTENT}/ "
+                                    "(default: the current folder)")
+    export_parser.add_argument("--palette", choices=[palette.key for palette in PALETTES],
+                               default=DEFAULT_PALETTE,
+                               help=f"the site's colors (default: {DEFAULT_PALETTE})")
+    export_parser.add_argument("--layout", choices=[layout.value for layout in BUILT],
+                               default=DEFAULT.value,
+                               help="the layout of the root page, the site's address "
+                                    f"(default: {DEFAULT.value})")
     return parser
 
 
@@ -160,6 +211,28 @@ def _view(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export(args: argparse.Namespace) -> int:
+    palette = find_palette(args.palette)
+    if palette is None:  # argparse's choices already refuse it
+        raise ValueError(args.palette)
+    try:
+        summary = export(args.gallery, args.folder, palette, Layout(args.layout))
+    except CatalogError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(_summary(args.folder, summary))
+    return 0
+
+
+def _summary(folder: Path, summary: Summary) -> str:
+    layouts = count(summary.layouts, "layout")
+    return (f"Exported {summary.pages} pages in {layouts} and {summary.images} images to "
+            f"{shown(folder)}.\n"
+            f"Files: {summary.written} written, {summary.unchanged} unchanged, "
+            f"{summary.removed} removed; {summary.encoded} web copies and thumbnails "
+            "encoded.")
+
+
 def main(argv: list[str] | None = None) -> int:
     utf8_streams()
     args = build_parser().parse_args(argv)
@@ -167,4 +240,6 @@ def main(argv: list[str] | None = None) -> int:
         return run_sidecar(args, GALLERY, _new)
     if args.command == Command.VIEW:
         return _view(args)
+    if args.command == Command.EXPORT:
+        return _export(args)
     return _check(args)

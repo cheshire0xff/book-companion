@@ -1,14 +1,34 @@
 """Color palettes for the viewer.
 
 The stylesheet (static/style.css) uses only the CSS custom properties named by
-`Colors`; a palette supplies their values for light and dark mode, and the
-browser picks the mode from the system setting. Add a palette by adding an
-entry to PALETTES; the tests check every palette for readable contrast.
+`Colors`; a palette supplies their values for light and dark mode. The mode is the
+viewer's choice (`Mode`): light, dark, or auto, where the browser picks it from the
+system setting; until the viewer chooses, each layout has its own (Cinema's is dark).
+Add a palette by adding an entry to PALETTES; the tests check every palette for
+readable contrast.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from enum import StrEnum
+
+
+class Mode(StrEnum):
+    """Light or dark: one of them, or auto, as the system setting says."""
+
+    LIGHT = "light"
+    DARK = "dark"
+    AUTO = "auto"
+
+    @property
+    def label(self) -> str:
+        return self.value.capitalize()
+
+
+def find_mode(key: str | None) -> Mode | None:
+    """The mode with this key, if there is one."""
+    return next((mode for mode in Mode if mode.value == key), None)
 
 
 @dataclass(frozen=True)
@@ -40,7 +60,12 @@ class Palette:
     light: Colors
     dark: Colors
 
-    def css(self) -> str:
+    def css(self, mode: Mode = Mode.AUTO) -> str:
+        """The properties for the mode: light or dark ones only, or both, as the system
+        setting says."""
+        if mode is not Mode.AUTO:
+            colors = self.dark if mode is Mode.DARK else self.light
+            return f":root {{ color-scheme: {mode}; {colors.declarations()} }}"
         return (f":root {{ {self.light.declarations()} }}\n"
                 f"@media (prefers-color-scheme: dark) {{ :root {{ {self.dark.declarations()} }} }}")
 

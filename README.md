@@ -158,17 +158,26 @@ The agent doesn't read the book for this, which keeps it cheap. If the book has 
 
 Run `book-view` in your library folder (or `book-view path/to/library`). It starts a small web server on this computer only (`http://127.0.0.1:8765/`), opens your browser, and runs until you press Ctrl+C:
 
-- **Library:** every series and standalone book, with your reading progress and image thumbnails.
-- **Series:** the books with their notes (metadata, your review, reference, chapter notes), and a card for each character, location, faction or object.
-- **Entity:** its images, each with its prompt in a collapsible box, next to the rendered `description.md`, plus any prompts still waiting for an image.
+- **Library:** every series and standalone book, with your reading progress and pictures.
+- **Series:** the books with their notes (metadata, your review, reference, chapter notes), and each character, location, faction or object, by category.
+- **Entity:** its images, each with its prompt, next to the rendered `description.md`, plus any prompts still waiting for an image. Each image also has a page of its own, at `<entity>/pics/<name>/`.
 
-To choose an entity's main image, click **☆ Make favorite** under the image on the entity's page. Click **★ Favorite** to remove it as the favorite. The favorite is used as the thumbnail and comes first on the entity's page. Its filename is saved in `favorite.txt`, next to `description.md`, the only file `book-view` ever changes. You can also edit it yourself or ask the agent to change it. Without one, the newest image is used, going by the files' modified dates (Git can change these, for example when you switch branches). The other images follow, newest first.
+The layout switch, in each page's header or at the foot of its sidebar, shows the same page in one of four layouts:
 
-To see rejected images too, run `book-view --rejected`. This adds a "Rejected images" section below the books on the main page, organized like the library: each series or standalone book has a card, its page lists the entities with rejected images by category, and each entity has its own page. That page shows every image with its date, your reason, the agent's notes, the skill version and the prompt. An entity's normal page also links to its rejected images. Rejected images never mix with the kept ones, and without `--rejected` they aren't shown at all.
+- **Wall**, the default: every picture whole, in justified rows, and each picture's page with its details beside it.
+- **Exhibition:** a featured work, then a room for each series, with serif display type.
+- **Cinema:** large pictures and shelves of cards, dark until you choose otherwise.
+- **Contact sheet:** a working view, with a tree of the whole library beside every page. It shows frames or a table with each file's shape, size and pixels, filters for entities without a favorite or with rejected images, each entity's images side by side, and a Check list of what needs a look: entities without a favorite, without images, with prompts waiting, and with rejected images.
 
-Pages are rendered from the files on every request, so reload after adding an image or editing a note. Memory notes and reviews of books past your recorded progress stay behind a "⚠ Spoilers … Show anyway" box until you open it. The viewer never shows a book's text (`book.txt`, `book-html/`, `source.epub`) or anything outside the library. Use `--port N` if 8765 is taken, and `--no-browser` to only print the address.
+To choose an entity's main image, click **Make favorite** by the image on the entity's page (in Contact sheet, on its card). Click **Favorite** to remove it as the favorite. The favorite is used as the thumbnail and comes first on the entity's page. Its filename is saved in `favorite.txt`, next to `description.md`, the only file `book-view` ever changes. You can also edit it yourself or ask the agent to change it. Without one, the newest image is used, going by the files' modified dates (Git can change these, for example when you switch branches). The other images follow, newest first.
 
-The "Palette" menu at the top right switches the color palette: Forest & Moss (the default), Midnight & Gold, Parchment & Oxblood, Graphite & Indigo, Velvet Plum or Leather. Your browser remembers the choice in a cookie; light or dark follows your system setting. Palettes are defined in `src/image_catalog/view/themes.py`; adding one there adds it to the picker, and the tests check that its text stays readable.
+To see rejected images too, run `book-view --rejected`. The footer of every page then links to **Rejected images**, a page organized like the library: each series or standalone book with the entities that have rejected images, each shown by its newest one, whole. A series has its own page, by category, and each entity too. That page shows every image whole, with its date, your reason, the agent's notes, the skill version and the prompt. An entity's normal page also links to its rejected images. Rejected images never mix with the kept ones, and without `--rejected` they aren't shown at all.
+
+Pages are rendered from the files on every request, so reload after adding an image or editing a note. Memory notes and reviews of books past your recorded progress stay behind a "Spoilers: … Show anyway" box until you open it. The viewer never shows a book's text (`book.txt`, `book-html/`, `source.epub`) or anything outside the library. Use `--port N` if 8765 is taken, and `--no-browser` to only print the address.
+
+The "Palette" menu, beside the layout switch, chooses light, dark or auto (your system's setting), and the color palette: Forest & Moss (the default), Midnight & Gold, Parchment & Oxblood, Graphite & Indigo, Velvet Plum or Leather. Your browser remembers the layout, the palette and the mode in cookies. Until you choose a mode, Cinema is dark and the other layouts follow your system. Palettes are defined in `src/image_catalog/view/themes.py`; adding one there adds it to the picker, and the tests check that its text stays readable.
+
+The pages use the fonts Inter, Instrument Serif, Space Grotesk, IBM Plex Sans and IBM Plex Mono, which the viewer serves itself, so a page makes no request to another site. They are bundled under the SIL Open Font License 1.1, each with its `OFL.txt`, in `src/image_catalog/view/static/fonts/`. The pages have no scripts: the switch and the menus are forms and disclosures, and Contact sheet's choices are radio buttons that the stylesheet reads.
 
 ## Check the library
 
@@ -223,14 +232,17 @@ Create your gallery: an empty folder with `gallery/` and `_incoming/images/` ins
 │   └── ashen-reach/            # or a world, whose description.md says how it looks
 ├── _incoming/images/           # images waiting to be imported
 ├── _originals/                 # originals of images stored in another format
-└── _rejected/                  # rejected images and their prompts
+├── _rejected/                  # rejected images and their prompts
+└── _cache/                     # web copies and thumbnails made by gallery export
 ```
 
 Ask for an image *for the gallery*: **`/gallery:gallery Make a dragon asleep on a hoard of glass for my gallery.`** Only requests that mention the gallery go into it. "Make me a dragon" makes an image with `image-making` and saves it in your Pictures folder; if you like it, ask **`/gallery:gallery Put that dragon in the gallery.`** The agent copies it in, and leaves your file where it is. You can also save an idea to make later.
 
 The agent puts the image in the collection you name, or the one that fits best, and says which. Its prompt sidecar keeps your idea apart from the agent's own creative choices, so you can see what came from you. The image is made as for the library: through the page, with Codex, or several at once to choose from, and the `skimpy` keyword works with the same limits (adult women only, never explicit). When you make an image of a recurring character or place your favorite, the agent offers to write its look into the subject's `description.md`, so later images match. A world's `description.md` says how the world looks.
 
-`gallery view` shows the gallery in your browser, at `http://127.0.0.1:8766/`: the newest images, going by the day each prompt was prepared, the collections, and each subject's images with their prompts. `--rejected` adds the rejected images. `gallery check` reports what the tools can't use, as `book-library check` does for a library, and a `gallery.toml` works as `library.toml` does. There is no publishing command yet; if your gallery's `AGENTS.md` says how to publish it, the agent follows that.
+`gallery view` shows the gallery in your browser, at `http://127.0.0.1:8766/`, in the same layouts, palettes and modes as `book-view`: the newest images, going by the day each prompt was prepared, the collections, each subject's images with their prompts, and a page for each image. `--rejected` adds the rejected images, as in `book-view`. `gallery check` reports what the tools can't use, as `book-library check` does for a library, and a `gallery.toml` works as `library.toml` does.
+
+`gallery export <folder>` writes the gallery as a static website, with the same pages as `gallery view`, for any web host, such as GitHub Pages. It has the kept images with their prompts and the descriptions, but no rejected images, nothing waiting, and no buttons or palette menu. Every page is there in each layout, in a folder of its own (`wall/`, `exhibition/`, `cinema/`, `sheet/`), and the layout switch links to the same page in the others; `--layout` picks the layout of the site's address (Wall unless given). `--palette` picks its colors, light or dark as the visitor's system says (Cinema always dark). A PNG is shown through a WebP web copy, other images as they are, and every image gets a WebP thumbnail; both are cached in `_cache/`, so the next export encodes only new images. Links are relative, so the site works under any path. Exporting again into the same folder updates it: it rewrites only what changed and removes only files it wrote before, and it never touches other files, such as `.git`. If your gallery's `AGENTS.md` says how to publish it, the agent follows that.
 
 ## Where things live
 
@@ -259,15 +271,15 @@ cheshire-skills/
 │   │                           # manual.html (the page for an image you make) and sheet (the numbered overview)
 │   ├── image_catalog/          # what image catalogues share: prompt sidecars; sidecar check, make, import and
 │   │                           # reject; the settings file and storing images as it says; the check's rules
-│   │                           # about images; and view/, the viewer's shell (server, page frame, palettes,
-│   │                           # image parts)
+│   │                           # about images; and view/, the viewer's shell (server, page frame, the four
+│   │                           # layouts, palettes, fonts, image parts) and the static export
 │   ├── book_companion/
 │   │   ├── core/               # library layout, book structure, reading progress, spoiler boundary, the book sidecar template
 │   │   ├── search/             # the book-search command
 │   │   ├── convert/            # the book-convert command
 │   │   ├── library/            # the book-library command (the library check, sidecar new, and the other sidecar commands)
 │   │   └── view/               # the book-view command (local notes and image viewer: the library's scan, pages and routes)
-│   └── gallery/                # the gallery command: its sidecar template, sidecar new, check, and view's scan, pages and routes
+│   └── gallery/                # the gallery command: its sidecar template, sidecar new, check, view's scan, pages and routes, and export
 └── tests/
 ```
 

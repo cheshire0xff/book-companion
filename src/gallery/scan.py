@@ -79,8 +79,9 @@ class Gallery:
             for subject in collection.subjects:
                 yield collection, subject
 
-    def newest(self, count: int) -> list[tuple[Collection, Subject, Image]]:
-        """The newest kept images of the whole gallery, by their Prepared dates."""
+    def newest(self, count: int | None = None) -> list[tuple[Collection, Subject, Image]]:
+        """The kept images of the whole gallery, newest first by their Prepared dates; only
+        the first `count`, if given."""
         every = [(collection, subject, image) for collection, subject in self.subjects()
                  for image in subject.images]
         return sorted(every, key=lambda found: by_prepared(found[2]), reverse=True)[:count]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import os
+import re
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -21,7 +22,7 @@ from book_companion.view.cli import main
 from image_catalog import rejects
 from image_catalog.rejects import Rejection
 from image_catalog.view import server as view_server
-from image_catalog.view.layout import PALETTE_PATH
+from image_catalog.view.frame import PALETTE_PATH
 from image_catalog.view.parts import FAVORITE_PATH
 from image_catalog.view.server import _origins, make_server
 from image_catalog.view.themes import DEFAULT_PALETTE, PALETTES
@@ -35,6 +36,7 @@ REJECTED_MIRA = REJECTED + "characters/mira-vale/"
 REJECTED_PNG = PNG + b" rejected"
 FAVORITE_FORM = {"image": f"{MIRA}pics/mira-portrait-v01.png", "favorite": "yes"}
 OLD_DATE = (1_000_000_000, 1_000_000_000)  # for os.utime: a file date in 2001
+MADE_FAVORITE = 'name="favorite" value="no"'  # the button that removes the favorite
 
 
 def write(path: Path, text: str) -> None:
@@ -162,7 +164,11 @@ def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
     favorite = mira / "favorite.txt"
     (mira / "pics" / "zoë & co.png").write_bytes(PNG)
     v01, zoe = f"{MIRA}pics/mira-portrait-v01.png", f"{MIRA}pics/zoë & co.png"
-    assert page(library, MIRA).count("☆ Make favorite") == 2
+    pages = {v01: f"{MIRA}pics/mira-portrait-v01/", zoe: f"{MIRA}pics/zoë & co/"}
+    for image, url in pages.items():  # each picture's page has the button for that picture
+        html = page(library, url)
+        assert f'value="{escape(image)}"><button name="favorite" value="yes">' in html
+        assert MADE_FAVORITE not in html
 
     def choose(image: str, choice: str) -> None:
         response = post(library, FAVORITE_PATH, {"image": image, "favorite": choice})
@@ -172,9 +178,9 @@ def test_favorite_button_sets_and_removes_the_favorite(library: Path) -> None:
         for _ in range(2):  # a double click changes nothing more
             choose(image, "yes")
             assert favorite.read_text(encoding="utf-8") == f"{name}\n"
-        html = page(library, MIRA)
-        assert html.count("☆ Make favorite") == html.count("★ Favorite") == 1
+        html = page(library, pages[image])
         assert (f'value="{escape(image)}"><button name="favorite" value="no"') in html
+        assert f'class="shown" src="{quote(image)}"' in page(library, MIRA)  # shown first
     choose(v01, "no")  # from an old tab, where v01 is still the favorite
     assert favorite.is_file()
     for _ in range(2):
@@ -190,10 +196,10 @@ def test_unreadable_favorite_is_ignored_and_can_be_replaced(library: Path,
     favorite.write_bytes(content)
     for url in ("/", SERIES, MIRA, f"{MIRA}pics/mira-portrait-v01.png"):
         get(library, url)
-    assert "★ Favorite" not in page(library, MIRA)
+    assert MADE_FAVORITE not in page(library, MIRA)
     assert post(library, FAVORITE_PATH, FAVORITE_FORM).status == 303
     assert favorite.read_text(encoding="utf-8") == "mira-portrait-v01.png\n"
-    assert "★ Favorite" in page(library, MIRA)
+    assert MADE_FAVORITE in page(library, MIRA)
 
 
 def test_favorite_can_change_while_other_requests_run(library: Path) -> None:
@@ -251,7 +257,8 @@ def test_review_is_listed_and_hidden_like_the_memory(library: Path) -> None:
           "# Review: Lone Star\n\n- Rating: 4.5/5 ★★★★½\n")
     html = page(library, SERIES)
     review = f'href="{SERIES}volumes/02-second-night/review.md"'
-    assert f'{review} title="Past your reading progress">⚠ Review</a>' in html
+    assert re.search(rf'{re.escape(review)} title="Past your reading progress">'
+                     r"<svg[^>]*>.*?</svg>Review</a>", html)
     unread = page(library, SERIES + "volumes/02-second-night/review.md")
     assert '<details class="spoiler">' in unread and "Volume 2 is past" in unread
     finished = page(library, "/books/jane-doe/standalone/lone-star/review.md")
@@ -336,20 +343,26 @@ def test_rejected_images_are_hidden_by_default(
     folder = reject(library, monkeypatch, Rejection())
     for url in ("/", SERIES, MIRA):
         assert "rejected" not in page(library, url).lower()
-    for url in (REJECTED, REJECTED_MIRA, folder + "image.png", folder + "prompt.md"):
+    for url in ("/_rejected/", REJECTED, REJECTED_MIRA, folder + "image.png",
+                folder + "prompt.md"):
         assert respond(library, url).status == 404
 
 
-def test_rejected_images_have_their_own_section_below_the_books(
+def test_rejected_images_have_a_page_of_their_own_that_every_footer_links_to(
     library: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = reject(library, monkeypatch, Rejection())
-    books, section = page_with_rejected(library, "/").split('<h2 id="rejected">')
-    assert "Lone Star" in books and "_rejected" not in books
-    assert "Lone Star" not in section  # it has no rejected images
-    assert f'href="{REJECTED}"' in section and "The Night Saga" in section
-    assert "1 rejected image<" in section and ">1 character<" in section
-    assert f'src="{folder}image.png"' in section
+    link = '<a class="rejected-link" href="/_rejected/">Rejected images (1)</a>'
+    for url in ("/", SERIES):  # Wall's picture pages have no footer, as on its board
+        html = page_with_rejected(library, url)
+        assert link in html and html.count("/_rejected/\"") == 1, url  # in the footer only
+    every = page_with_rejected(library, "/_rejected/")
+    assert "<h1>Rejected images</h1>" in every and "1 rejected image · 1 entry" in every
+    assert "Lone Star" not in every.split("<main>")[1]  # it has no rejected images
+    assert f'<a href="{REJECTED}">The Night Saga</a>' in every
+    assert "Jane Doe · 1 rejected image · 1 character<" in every
+    assert f'<a class="rejected-card" href="{REJECTED_MIRA}">' in every
+    assert "Character · 1 rejected image<" in every and f'src="{folder}image.png"' in every
 
 
 def test_rejected_images_are_organized_like_the_library(
@@ -365,16 +378,16 @@ def test_rejected_images_are_organized_like_the_library(
     html = page_with_rejected(library, REJECTED)
     assert "<h1>The Night Saga</h1>" in html
     characters, locations = html.split('<h2 id="characters">')[1].split('<h2 id="locations">')
-    assert f'<a class="card" href="{REJECTED_MIRA}">' in characters
+    assert f'<a class="rejected-card" href="{REJECTED_MIRA}">' in characters
     assert "Mira Vale" in characters and "1 rejected image<" in characters
-    assert f'<a class="card" href="{REJECTED}locations/black-tower/">' in locations
+    assert f'<a class="rejected-card" href="{REJECTED}locations/black-tower/">' in locations
     assert "Black Tower" in locations and "2 rejected images<" in locations
     assert "tower-v01-" in locations and "tower-v02-" not in locations  # the newest image
     assert Path(folder).name + " ·" not in html  # the details are on the entities' own pages
 
     entity = page_with_rejected(library, REJECTED_MIRA)
     assert "<h1>Mira Vale</h1>" in entity and "tower" not in entity
-    for link in ('"/"', '"/#rejected"', f'"{REJECTED}"', f'"{REJECTED}#characters"'):
+    for link in ('"/"', '"/_rejected/"', f'"{REJECTED}"', f'"{REJECTED}#characters"'):
         assert f"<a href={link}>" in entity  # the breadcrumbs
     assert f'<a class="pill" href="{SERIES}">' in html  # the links back to the normal pages
     assert f'<a class="pill" href="{MIRA}">' in entity
@@ -396,7 +409,7 @@ def test_rejected_entity_page_shows_why_and_the_prompt(
 
     image = respond_with_rejected(library, folder + "image.png")
     assert (image.status, image.content_type, image.body) == (200, "image/png", REJECTED_PNG)
-    for url in (folder, folder + "prompt.md", "/_rejected/", "/_rejected/.gitignore"):
+    for url in (folder, folder + "prompt.md", "/_rejected/.gitignore"):
         assert respond_with_rejected(library, url).status == 404
 
 
@@ -418,8 +431,8 @@ def test_rejected_images_of_renamed_or_removed_books_are_still_shown(library: Pa
     (folder / "image.webp").write_bytes(b"WEBP")
     write(folder / "prompt.md", "# Image prompt: no rejection details\n")
     url = quote("/_rejected/john-roe/standalone/old-book/")
-    home = page_with_rejected(library, "/")
-    assert f'href="{url}"' in home and "Old Book" in home and "John Roe" in home
+    every = page_with_rejected(library, "/_rejected/")
+    assert f'href="{url}"' in every and "Old Book" in every and "John Roe" in every
     entity_url = url + quote("entities/characters/zoë/")
     html = page_with_rejected(library, url)
     assert f'href="{entity_url}"' in html and "Zoë" in html
@@ -433,12 +446,13 @@ def test_rejected_images_of_renamed_or_removed_books_are_still_shown(library: Pa
 
 
 def test_no_rejected_images(library: Path) -> None:
-    assert "No rejected images." in page_with_rejected(library, "/")
+    assert ">Rejected images (0)</a>" in page_with_rejected(library, "/")
+    assert "No rejected images." in page_with_rejected(library, "/_rejected/")
     # If book-library sidecar reject is stopped partway, it can leave a temporary folder behind.
     unfinished = library / "_rejected" / "tmp-12345678"
     unfinished.mkdir(parents=True)
     (unfinished / "image.png").write_bytes(PNG)
-    assert "No rejected images." in page_with_rejected(library, "/")
+    assert "No rejected images." in page_with_rejected(library, "/_rejected/")
 
 
 def test_rejected_images_are_shown_even_without_books(tmp_path: Path) -> None:
@@ -446,8 +460,8 @@ def test_rejected_images_are_shown_even_without_books(tmp_path: Path) -> None:
     folder = tmp_path / "_rejected" / "jane-doe" / "night-saga" / "objects" / "ring" / "ring-v01-1"
     folder.mkdir(parents=True)
     (folder / "image.png").write_bytes(PNG)
-    home = page_with_rejected(tmp_path, "/")
-    assert "No books yet" in home and f'href="{REJECTED}"' in home
+    assert "No books yet" in page_with_rejected(tmp_path, "/")
+    assert f'href="{REJECTED}"' in page_with_rejected(tmp_path, "/_rejected/")
     entity = page_with_rejected(tmp_path, REJECTED + "objects/ring/")
     assert "ring-v01-1" in entity and "Prompt" not in entity  # it has no prompt.md
 
@@ -482,7 +496,7 @@ def test_pages_use_the_default_palette_without_a_cookie(library: Path) -> None:
     html = page(library, SERIES).replace("&amp;", "&")
     default = next(p for p in PALETTES if p.key == DEFAULT_PALETTE)
     assert f'data-palette="{DEFAULT_PALETTE}"' in html
-    assert f"<summary>Palette: {default.name}</summary>" in html
+    assert f"<summary>Palette: {default.name} · Auto</summary>" in html
     for palette in PALETTES:  # the menu offers every palette, marking the current one
         pressed = "true" if palette is default else "false"
         assert (f'value="{palette.key}" aria-pressed="{pressed}">{palette.name}</button>'

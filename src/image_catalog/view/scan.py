@@ -2,13 +2,15 @@
 favorite, the prompts still waiting for an image, and the rejected images in _rejected/.
 
 The scan reads only folder listings, favorite.txt and the first lines of notes, and to
-order images by when they were prepared, their sidecars' header fields, which it reads
-again only when a sidecar changes.
+order images by when they were prepared, their sidecars' header fields. The pages also
+read each image's size and orientation from its header, and its whole sidecar; all of
+these are read again only when the file changes.
 """
 
 from __future__ import annotations
 
 import re
+import struct
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +18,9 @@ from functools import lru_cache
 from itertools import takewhile
 from pathlib import Path
 
+from PIL import Image as Pillow
+
+from image_catalog.catalog import Catalog
 from image_catalog.layout import (
     FAVORITE_FILE,
     IMAGE_SUFFIXES,
@@ -23,6 +28,7 @@ from image_catalog.layout import (
     PROMPT_SUFFIX,
     REJECTED_PROMPT,
 )
+from image_catalog.sidecar import Sidecar, parse
 
 
 @dataclass
@@ -159,3 +165,101 @@ def rejected_image(folder: Path) -> Image | None:
         return None
     prompt = folder / REJECTED_PROMPT
     return Image(path, prompt if prompt.is_file() else None)
+
+
+ORIENTATION = 0x0112  # the EXIF tag that says how to turn or mirror an image to show it
+SIDEWAYS = frozenset({5, 6, 7, 8})  # the orientations that turn it a quarter
+TURNS = {  # how to turn an image upright for each orientation but 1, which shows it as stored
+    2: Pillow.Transpose.FLIP_LEFT_RIGHT,
+    3: Pillow.Transpose.ROTATE_180,
+    4: Pillow.Transpose.FLIP_TOP_BOTTOM,
+    5: Pillow.Transpose.TRANSPOSE,
+    6: Pillow.Transpose.ROTATE_270,
+    7: Pillow.Transpose.TRANSVERSE,
+    8: Pillow.Transpose.ROTATE_90,
+}
+
+
+def image_size(path: Path) -> tuple[int, int] | None:
+    """An image's width and height in pixels as browsers show it, turned as its orientation
+    says, from its header; None if it can't be read."""
+    header = _read_header(path)
+    return None if header is None else header.size
+
+
+def image_orientation(path: Path) -> int:
+    """How browsers turn an image to show it, from its header: an EXIF orientation from 1,
+    as stored, to 8; 1 if it can't be read. See `orientation`."""
+    header = _read_header(path)
+    return 1 if header is None else header.orientation
+
+
+def orientation(opened: Pillow.Image) -> int:
+    """The EXIF orientation that browsers follow in an opened image, from 1 to 8.
+
+    Chrome and Firefox 159 turn a JPEG, an AVIF (whose own rotation Pillow reports as its
+    orientation) and a PNG whose EXIF comes before its pixels; they show a WebP, and a PNG
+    whose EXIF comes after its pixels, as stored. Its header is all that is read."""
+    if opened.format == "WEBP" or "exif" not in opened.info:
+        return 1  # a PNG's getexif would decode its pixels to look for EXIF after them
+    try:
+        value = opened.getexif().get(ORIENTATION, 1)
+    except (OSError, SyntaxError, ValueError, TypeError, KeyError, struct.error):
+        return 1  # a damaged EXIF block, which Pillow's own JPEG reader skips the same way
+    return value if value in TURNS else 1
+
+
+@dataclass(frozen=True)
+class _Header:
+    size: tuple[int, int]  # as shown
+    orientation: int
+
+
+def _read_header(path: Path) -> _Header | None:
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    return _header(path, status.st_mtime_ns, status.st_size)
+
+
+@lru_cache(maxsize=65536)
+def _header(path: Path, mtime_ns: int, size: int) -> _Header | None:
+    try:
+        with Pillow.open(path) as opened:  # reads the header only
+            width, height = opened.size
+            turn = orientation(opened)
+    except (OSError, ValueError, Pillow.DecompressionBombError):
+        return None
+    return _Header((height, width) if turn in SIDEWAYS else (width, height), turn)
+
+
+@dataclass(frozen=True)
+class ReadSidecar:
+    """A sidecar as the pages show it."""
+
+    text: str
+    title: str | None  # from its "# Image prompt: ..." line
+    sidecar: Sidecar  # its fields and sections, read with the catalogue's template
+
+
+def read_sidecar(path: Path, catalog: Catalog) -> ReadSidecar | None:
+    """A sidecar's text, title, fields and sections; None if it can't be read."""
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    return _read_sidecar(path, status.st_mtime_ns, status.st_size, catalog)
+
+
+@lru_cache(maxsize=65536)
+def _read_sidecar(path: Path, mtime_ns: int, size: int,
+                  catalog: Catalog) -> ReadSidecar | None:
+    try:
+        text = read_text(path)
+    except (OSError, UnicodeDecodeError):
+        return None
+    title = next((match.group(1) for line in text.splitlines()
+                  if (match := re.fullmatch(r"#\s+(?:Image prompt:\s*)?(.+?)\s*#*\s*", line))),
+                 None)
+    return ReadSidecar(text, title, parse(text, catalog))

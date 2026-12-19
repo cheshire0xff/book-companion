@@ -24,6 +24,7 @@ DRAGONS = "/gallery/dragons/"
 WYRM = DRAGONS + "ember-wyrm/"
 REACH = "/gallery/ashen-reach/"
 KAELA = REACH + "kaela-thorn/"
+ALL = "/all/"
 NEW_DATE = (2_000_000_000, 2_000_000_000)  # for os.utime: a file date in 2033
 
 
@@ -68,21 +69,33 @@ def post(root: Path, url: str, form: dict[str, str]) -> Response:
     return App(root).handle(Request.parse("POST", url, body=urlencode(form).encode()))
 
 
-def test_home_shows_the_newest_images_by_their_prepared_dates(root: Path) -> None:
-    html = page(root, "/")
-    newest = html.split("<h2>Newest</h2>")[1].split("<h2>Collections</h2>")[0]
-    order = [newest.index(f"{WYRM}pics/ember-wyrm-v02.png"),
-             newest.index(f"{KAELA}pics/kaela-v01.jpg"),
-             newest.index(f"{WYRM}pics/ember-wyrm-v01.png"),
-             newest.index(f"{WYRM}pics/ember-wyrm-v03.png")]  # Prepared unknown: last
-    assert order == sorted(order)
-
-
-def newest_names(root: Path) -> list[str]:
-    """The filenames of the home page's newest images, in order."""
-    newest = page(root, "/").split("<h2>Newest</h2>")[1].split("<h2>Collections</h2>")[0]
-    sources = [part.split('"')[0] for part in newest.split('src="')[1:]]
+def newest_names(root: Path, url: str = "/") -> list[str]:
+    """The filenames of the images a page's main part shows, in order."""
+    main = page(root, url).split("<main>")[1]
+    sources = [part.split('"')[0] for part in main.split('src="')[1:]]
     return list(dict.fromkeys(source.rsplit("/", 1)[1] for source in sources))
+
+
+def test_home_shows_the_newest_images_by_their_prepared_dates(root: Path) -> None:
+    assert newest_names(root) == ["ember-wyrm-v02.png", "kaela-v01.jpg", "ember-wyrm-v01.png",
+                                  "ember-wyrm-v03.png"]  # Prepared unknown: last
+    html = page(root, "/")
+    days = [html.index(f'<h2 class="eyebrow">{day} <span>· 1 image</span>')
+            for day in ("1 December 2026", "15 November 2026", "1 November 2026", "Undated")]
+    assert days == sorted(days)
+    assert f'href="{WYRM}pics/ember-wyrm-v02/"' in html  # each leads to its own page
+    assert "<h1>All images</h1>" in html and "See all" not in html
+
+
+def test_home_shows_the_newest_60_and_links_to_all(root: Path) -> None:
+    pics = root / "gallery" / "dragons" / "hoard" / "pics"
+    for number in range(1, 61):
+        write(pics / f"hoard-v{number:02}.prompt.md", gallery_sidecar(f"Hoard {number}"))
+        (pics / f"hoard-v{number:02}.png").write_bytes(PNG)
+    assert len(newest_names(root)) == 60
+    html = page(root, "/")
+    assert "<h1>Newest images</h1>" in html and f'href="{ALL}">See all 64 images' in html
+    assert len(newest_names(root, ALL)) == 64
 
 
 def test_images_prepared_the_same_day_come_newest_file_first(root: Path) -> None:
@@ -100,11 +113,17 @@ def test_a_changed_sidecar_date_is_read_again(root: Path) -> None:
     assert newest_names(root)[0] == "ember-wyrm-v03.png"
 
 
-def test_home_lists_the_collections(root: Path) -> None:
-    collections = page(root, "/").split("<h2>Collections</h2>")[1]
-    assert collections.index("Dragons") < collections.index("The Ashen Reach")  # by name
-    assert "1 subject · 1 image" in collections and "1 subject · 3 images" in collections
-    assert "<script>" not in collections
+def test_every_listing_page_lists_the_collections(root: Path) -> None:
+    for url, current in (("/", "/"), (ALL, "/"), (REACH, REACH), (DRAGONS, DRAGONS)):
+        html = page(root, url)
+        chips = html.split('<nav class="chips"')[1].split("</nav>")[0]
+        assert chips.index("Dragons") < chips.index("The Ashen Reach")  # by name
+        assert 'All <span class="n">4</span>' in chips
+        assert 'Dragons <span class="n">3</span>' in chips
+        assert 'The Ashen Reach <span class="n">1</span>' in chips
+        assert f'href="{current}" aria-current="page"' in chips
+        assert "4 images · 2 subjects · 2 collections" in html
+        assert "<script" not in html
 
 
 def test_an_empty_gallery_says_so(tmp_path: Path) -> None:
@@ -130,17 +149,35 @@ def test_a_theme_needs_no_description(root: Path) -> None:
     assert "No description" not in html
 
 
-def test_a_subject_shows_its_images_favorite_first_and_its_waiting_prompts(root: Path) -> None:
+def shown(html: str) -> str:
+    """The filename of the image a viewer page shows."""
+    return html.split('class="shown" src="')[1].split('"')[0].rsplit("/", 1)[1]
+
+
+def test_a_subject_shows_its_favorite_its_versions_and_its_waiting_prompts(root: Path) -> None:
     html = page(root, WYRM)
     assert "<h1>Ember Wyrm</h1>" in html and "No description" not in html
-    names = ["ember-wyrm-v02.png", "ember-wyrm-v01.png", "ember-wyrm-v03.png"]
-    assert [html.index(f"<figcaption>{name}") for name in names] == \
-        sorted(html.index(f"<figcaption>{name}") for name in names)
+    assert shown(html) == "ember-wyrm-v02.png"  # the newest, without a favorite
+    versions = html.split('<div class="versions">')[1].split("</div>")[0]
+    links = [versions.index(f'href="{WYRM}pics/ember-wyrm-{version}/"')
+             for version in ("v01", "v02", "v03")]
+    assert links == sorted(links)
     assert "Prompts waiting for an image" in html and "ember-wyrm-v04.prompt.md" in html
     write(root / "gallery/dragons/ember-wyrm/favorite.txt", "ember-wyrm-v03.png\n")
-    html = page(root, WYRM)
-    assert html.index("<figcaption>ember-wyrm-v03.png") < \
-        html.index("<figcaption>ember-wyrm-v02.png")
+    assert shown(page(root, WYRM)) == "ember-wyrm-v03.png"
+
+
+def test_an_image_page_shows_its_sidecar_and_its_neighbours(root: Path) -> None:
+    html = page(root, f"{WYRM}pics/ember-wyrm-v01/")
+    assert shown(html) == "ember-wyrm-v01.png"
+    assert '<span class="position">3 of 4</span>' in html
+    assert f'href="{KAELA}pics/kaela-v01/" aria-label="Previous: Kaela Thorn"' in html
+    assert f'href="{WYRM}pics/ember-wyrm-v03/" aria-label="Next: Ember Wyrm, version 3"' in html
+    assert "<dt>Prepared</dt><dd>1 November 2026</dd>" in html and "<dt>Cost</dt>" not in html
+    assert f'href="{WYRM}pics/ember-wyrm-v01/" aria-current="page"' in html
+    assert get(root, f"{WYRM}pics/ember-wyrm-v04/").status == 404  # only a prompt so far
+    kaela = page(root, f"{KAELA}pics/kaela-v01/")
+    assert "A dark-red cloak." in kaela and '<h2 class="eyebrow">Description</h2>' in kaela
 
 
 def test_the_favorite_button_writes_favorite_txt(root: Path) -> None:
@@ -192,7 +229,8 @@ def test_rejected_images_are_hidden_by_default(root: Path,
     folder = reject(root, monkeypatch)
     for url in ("/", DRAGONS, WYRM):
         assert "rejected" not in page(root, url).lower()
-    for url in ("/_rejected/dragons/", "/_rejected/dragons/ember-wyrm/", folder + "image.png"):
+    for url in ("/_rejected/", "/_rejected/dragons/", "/_rejected/dragons/ember-wyrm/",
+                folder + "image.png"):
         assert get(root, url).status == 404
 
 
@@ -200,8 +238,9 @@ def test_rejected_images_are_organized_like_the_gallery(root: Path,
                                                         monkeypatch: pytest.MonkeyPatch) -> None:
     folder = reject(root, monkeypatch)
     home = page(root, "/", rejected=True)
-    section = home.split('<h2 id="rejected">')[1]
-    assert "(1)" in section and 'href="/_rejected/dragons/"' in section
+    assert '<a class="rejected-link" href="/_rejected/">Rejected images (1)</a>' in home
+    every = page(root, "/_rejected/", rejected=True)
+    assert "1 rejected image · 1 subject" in every and 'href="/_rejected/dragons/"' in every
     collection = page(root, "/_rejected/dragons/", rejected=True)
     assert 'href="/_rejected/dragons/ember-wyrm/"' in collection
     assert f'href="{DRAGONS}">View in gallery' in collection
