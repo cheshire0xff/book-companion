@@ -311,11 +311,11 @@ def _group(site: Site, group: Group, heading: bool, table: bool = False) -> str:
 
 
 def _key(site: Site) -> str:
-    """What the frames' marks mean."""
+    """What the frames' marks mean; rejected images only when the viewer shows them."""
     images = plural(site.image)
+    rejected = f'<span>{icon("close", 13)}rejected</span>' if site.rejected else ""
     return ('<p class="key"><span>Key</span>'
-            f'<span>{icon("gallery", 13)}{images}</span>'
-            f'<span>{icon("close", 13)}rejected</span>'
+            f'<span>{icon("gallery", 13)}{images}</span>{rejected}'
             f'<span>{icon("star", 13, css="star", filled=True)}favorite chosen</span>'
             f'<span>{icon("star", 13, css="star")}several {images}, no favorite</span></p>')
 

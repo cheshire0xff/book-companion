@@ -25,7 +25,7 @@ def test_the_check_finds_only_the_prompt_waiting_for_its_image() -> None:
 def test_every_page_and_image_is_served() -> None:
     app = App(GALLERY_ROOT, rejected=True)
     table = routes(scan(GALLERY_ROOT, rejected=True))
-    assert len(table) == 16  # 12, plus /all/ and a page for each of the 3 images
+    assert len(table) == 17  # 12, /all/, the page of every rejected image and one per image
     for path in table:
         assert app.handle(Request.parse("GET", path)).status == 200, path
 

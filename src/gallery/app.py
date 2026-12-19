@@ -13,7 +13,7 @@ from pathlib import Path
 from gallery import pages
 from gallery.catalog import GALLERY
 from gallery.scan import Gallery, scan
-from image_catalog.view import app
+from image_catalog.view import app, rejected
 from image_catalog.view.app import Route, bind, file_response
 from image_catalog.view.model import Page
 from image_catalog.view.parts import LIVE, View
@@ -55,12 +55,14 @@ def routes(gallery: Gallery, view: View = LIVE) -> dict[str, Route]:
                 table[link_path(root, image.path)] = bind(file_response, image.path)
                 table[link_path(root, image.path.with_suffix(""), directory=True)] = bind(
                     pages.image_page, gallery, collection, subject, image, view)
-    for rejected in gallery.rejected or []:
-        table[link_path(root, rejected.path, directory=True)] = bind(
-            pages.rejected_collection_page, gallery, rejected)
-        for rejected_subject in rejected.subjects:
+    if gallery.rejected is not None:
+        table[rejected.URL] = bind(pages.rejected_page, gallery)
+    for found in gallery.rejected or []:
+        table[link_path(root, found.path, directory=True)] = bind(
+            pages.rejected_collection_page, gallery, found)
+        for rejected_subject in found.subjects:
             table[link_path(root, rejected_subject.path, directory=True)] = bind(
-                pages.rejected_subject_page, gallery, rejected, rejected_subject)
+                pages.rejected_subject_page, gallery, found, rejected_subject)
             for image in rejected_subject.images:
                 table[link_path(root, image.path)] = bind(file_response, image.path)
     return table

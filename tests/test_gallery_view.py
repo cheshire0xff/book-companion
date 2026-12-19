@@ -229,7 +229,8 @@ def test_rejected_images_are_hidden_by_default(root: Path,
     folder = reject(root, monkeypatch)
     for url in ("/", DRAGONS, WYRM):
         assert "rejected" not in page(root, url).lower()
-    for url in ("/_rejected/dragons/", "/_rejected/dragons/ember-wyrm/", folder + "image.png"):
+    for url in ("/_rejected/", "/_rejected/dragons/", "/_rejected/dragons/ember-wyrm/",
+                folder + "image.png"):
         assert get(root, url).status == 404
 
 
@@ -237,8 +238,9 @@ def test_rejected_images_are_organized_like_the_gallery(root: Path,
                                                         monkeypatch: pytest.MonkeyPatch) -> None:
     folder = reject(root, monkeypatch)
     home = page(root, "/", rejected=True)
-    section = home.split('<h2 id="rejected">')[1]
-    assert "(1)" in section and 'href="/_rejected/dragons/"' in section
+    assert '<a class="rejected-link" href="/_rejected/">Rejected images (1)</a>' in home
+    every = page(root, "/_rejected/", rejected=True)
+    assert "1 rejected image · 1 subject" in every and 'href="/_rejected/dragons/"' in every
     collection = page(root, "/_rejected/dragons/", rejected=True)
     assert 'href="/_rejected/dragons/ember-wyrm/"' in collection
     assert f'href="{DRAGONS}">View in gallery' in collection

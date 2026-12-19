@@ -247,6 +247,7 @@ class Site:
     image: str = "image"  # what one image is called, such as "picture"
     checks: tuple[Check, ...] = ()  # the live viewer's
     rejected: bool = False  # whether its pages count rejected images (the live viewer's choice)
+    rejected_page: Link | None = None  # with them, the page of every rejected image
 
 
 @dataclass(frozen=True)

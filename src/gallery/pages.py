@@ -25,7 +25,7 @@ from gallery.scan import (
     RejectedSubject,
     Subject,
 )
-from image_catalog.view import parts
+from image_catalog.view import parts, rejected
 from image_catalog.view.model import (
     Check,
     Count,
@@ -52,7 +52,6 @@ NEWEST = 60  # how many of the newest images the home page shows
 NEIGHBOURS = 7  # how many images the viewer's strip shows, the current one included
 HOME = Crumb("Gallery", "/")
 ALL = "/all/"
-REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 
 type Found = tuple[Collection, Subject, Image]
 
@@ -72,7 +71,9 @@ def site(gallery: Gallery, view: View = LIVE) -> Site:
                    for collection in gallery.collections)
     return Site("Gallery", "gallery", "Collections", groups, images, summary, "collection",
                 "subject", home="All images", checks=_checks(gallery) if view.live else (),
-                rejected=gallery.rejected is not None)
+                rejected=gallery.rejected is not None,
+                rejected_page=rejected.link(sum(each.image_count for each in gallery.rejected))
+                if gallery.rejected is not None else None)
 
 
 def _checks(gallery: Gallery) -> tuple[Check, ...]:
@@ -92,11 +93,11 @@ def _checks(gallery: Gallery) -> tuple[Check, ...]:
               Check("No images", empty, len(empty)),
               Check("Waiting for an image", waiting, len(waiting))]
     if gallery.rejected is not None:
-        rejected = [subject for collection in gallery.rejected for subject in collection.subjects]
+        every = [subject for collection in gallery.rejected for subject in collection.subjects]
         checks.append(Check("Rejected images", tuple(
             Flag(subject.name, _url(gallery, (subject.subject or subject).path),
-                 f"{len(subject.images)} rejected") for subject in rejected),
-            sum(len(subject.images) for subject in rejected), adds=True))
+                 f"{len(subject.images)} rejected") for subject in every),
+            sum(len(subject.images) for subject in every), adds=True))
     return tuple(checks)
 
 
@@ -119,9 +120,7 @@ def home_page(gallery: Gallery, view: View = LIVE) -> Page:
     hint = " Ask the gallery skill for an image, then reload this page." if view.live else ""
     groups = tuple(_room(gallery, collection, view) for collection in gallery.collections)
     index = Index("All images" if len(every) <= NEWEST else "Newest images", groups,
-                  featured=featured, stream=stream,
-                  blocks=(_rejected_section(gallery),) if gallery.rejected is not None else (),
-                  empty=f"Nothing here yet.{hint}")
+                  featured=featured, stream=stream, empty=f"Nothing here yet.{hint}")
     return Page("Gallery", (Crumb("Gallery"),), index, site(gallery, view), current="/")
 
 
@@ -160,28 +159,40 @@ def image_page(gallery: Gallery, collection: Collection, subject: Subject, image
     return _viewer_page(gallery, collection, subject, image, view)
 
 
-def rejected_collection_page(gallery: Gallery, rejected: RejectedCollection) -> Page:
-    """Like collection_page, but with only the subjects that have rejected images."""
-    out = [f"<h1>{escape(rejected.name)}</h1>",
-           '<p class="byline">Rejected images</p>',
-           _gallery_link(gallery, rejected.collection),
-           _subjects(gallery, rejected.subjects)]
-    crumbs = (HOME, REJECTED_IMAGES, Crumb(rejected.name))
-    return Page(f"Rejected images · {rejected.name}", crumbs, Prose("".join(out)),
+def rejected_page(gallery: Gallery) -> Page:
+    """Every rejected image, by collection and subject, when the viewer shows them."""
+    found = gallery.rejected or []
+    body = [rejected.head(rejected.TITLE, rejected.counted(
+        sum(collection.image_count for collection in found),
+        count(sum(len(collection.subjects) for collection in found), "subject")))]
+    body += [rejected.group(collection.name, _url(gallery, collection.path),
+                            " · ".join(_counts(collection)), _cards(gallery, collection))
+             for collection in found]
+    if not found:
+        body.append(rejected.empty())
+    return Page(rejected.TITLE, (HOME, Crumb(rejected.TITLE)), Prose("".join(body)),
                 site(gallery))
 
 
-def rejected_subject_page(gallery: Gallery, rejected: RejectedCollection,
+def rejected_collection_page(gallery: Gallery, found: RejectedCollection) -> Page:
+    """Like collection_page, but with only the subjects that have rejected images."""
+    body = (rejected.head(found.name, " · ".join((rejected.TITLE, *_counts(found))),
+                          _gallery_link(gallery, found.collection))
+            + rejected.cards(_cards(gallery, found)))
+    crumbs = (HOME, rejected.CRUMB, Crumb(found.name))
+    return Page(f"{rejected.TITLE} · {found.name}", crumbs, Prose(body), site(gallery))
+
+
+def rejected_subject_page(gallery: Gallery, found: RejectedCollection,
                           subject: RejectedSubject) -> Page:
-    figures = "".join(parts.rejected_figure(gallery.root, image, subject.name)
+    figures = "".join(rejected.figure(gallery.root, image, subject.name)
                       for image in subject.images)
-    body = (f"<h1>{escape(subject.name)}</h1>"
-            f'<p class="byline">Rejected images · {escape(rejected.name)}</p>'
-            f"{_gallery_link(gallery, subject.subject)}"
-            f'<div class="grid rejected" style="--min: 300px">{figures}</div>')
-    crumbs = (HOME, REJECTED_IMAGES, Crumb(rejected.name, _url(gallery, rejected.path)),
+    body = (rejected.head(subject.name, f"{rejected.TITLE} · {found.name}",
+                          _gallery_link(gallery, subject.subject))
+            + figures)
+    crumbs = (HOME, rejected.CRUMB, Crumb(found.name, _url(gallery, found.path)),
               Crumb(subject.name))
-    return Page(f"{subject.name} · Rejected images · {rejected.name}", crumbs, Prose(body),
+    return Page(f"{subject.name} · {rejected.TITLE} · {found.name}", crumbs, Prose(body),
                 site(gallery))
 
 
@@ -318,8 +329,8 @@ def _subject_item(gallery: Gallery, subject: Subject, view: View, detail: str) -
 
 def _rejected_count(gallery: Gallery, subject: Subject) -> int:
     """How many rejected images the subject has, if the viewer shows them."""
-    return sum(len(rejected.images) for collection in gallery.rejected or []
-               for rejected in collection.subjects if rejected.subject is subject)
+    return sum(len(found.images) for collection in gallery.rejected or []
+               for found in collection.subjects if found.subject is subject)
 
 
 def _counts(collection: Collection | RejectedCollection) -> list[str]:
@@ -329,64 +340,26 @@ def _counts(collection: Collection | RejectedCollection) -> list[str]:
     return [count(len(collection.subjects), "subject"), count(collection.image_count, "image")]
 
 
-def _collection_card(gallery: Gallery, collection: RejectedCollection) -> str:
-    strip = "".join(parts.thumb(gallery.root, subject.images, subject.name, css="")
-                    for subject in collection.subjects if subject.images)
-    return (f'<a class="card series-card" href="{_href(gallery, collection.path)}">'
-            f"<h2>{escape(collection.name)}</h2>"
-            f'<div class="muted">{escape(" · ".join(_counts(collection)))}</div>'
-            + (f'<div class="strip">{strip}</div>' if strip else "") + "</a>")
-
-
-def _card(gallery: Gallery, folder: Path, images: list[Image], name: str,
-          detail: str) -> str:
-    """A card that links to a folder's page, with the first image as its thumbnail."""
-    return (f'<a class="card" href="{_href(gallery, folder)}">'
-            f"{parts.thumb(gallery.root, images, name)}"
-            f'<div class="body"><div class="name">{escape(name)}</div>'
-            f'<div class="muted">{escape(detail)}</div></div></a>')
-
-
-def _subjects(gallery: Gallery, subjects: Sequence[RejectedSubject]) -> str:
-    if not subjects:
-        return '<p class="muted">No subjects yet.</p>'
-    cards = [_card(gallery, subject.path, subject.images, subject.name,
-                   count(len(subject.images), "rejected image"))
-             for subject in subjects]
-    return (f'<h2>Subjects <span class="muted">({len(subjects)})</span></h2>'
-            f'<div class="grid">{"".join(cards)}</div>')
-
-
-def _rejected_section(gallery: Gallery) -> str:
-    """The home page's section of rejected images, if the viewer shows them."""
-    if gallery.rejected is None:
-        return ""
-    total = sum(rejected.image_count for rejected in gallery.rejected)
-    heading = f'<h2 id="rejected">Rejected images <span class="muted">({total})</span></h2>'
-    if not gallery.rejected:
-        return f'<section class="rejected-images">{heading}' \
-               '<p class="muted">No rejected images.</p></section>'
-    cards = [_collection_card(gallery, rejected) for rejected in gallery.rejected]
-    return (f'<section class="rejected-images">{heading}<div class="grid" '
-            f'style="--min: 320px">{"".join(cards)}</div></section>')
+def _cards(gallery: Gallery, collection: RejectedCollection) -> list[str]:
+    """A card for each of the collection's subjects with rejected images."""
+    return [rejected.card(gallery.root, subject.path, subject.images, subject.name,
+                          count(len(subject.images), "rejected image"))
+            for subject in collection.subjects]
 
 
 def _rejected_link(gallery: Gallery, subject: Subject) -> str:
     """A subject's link to its rejected images, if it has any and the viewer shows them."""
     for collection in gallery.rejected or []:
-        for rejected in collection.subjects:
-            if rejected.subject is subject:
-                href = _href(gallery, rejected.path)
-                return f'<p><a class="pill" href="{href}">' \
-                       f'{count(len(rejected.images), "rejected image")}</a></p>'
+        for found in collection.subjects:
+            if found.subject is subject:
+                return (f'<p><a class="pill" href="{_href(gallery, found.path)}">'
+                        f'{count(len(found.images), "rejected image")}</a></p>')
     return ""
 
 
-def _gallery_link(gallery: Gallery, kept: Collection | Subject | None) -> str:
+def _gallery_link(gallery: Gallery, kept: Collection | Subject | None) -> Link | None:
     """The link from a page of rejected images back to the normal page, if there is one."""
-    if kept is None:
-        return ""
-    return f'<p><a class="pill" href="{_href(gallery, kept.path)}">View in gallery</a></p>'
+    return Link("View in gallery", _url(gallery, kept.path)) if kept is not None else None
 
 
 def _url(gallery: Gallery, folder: Path) -> str:

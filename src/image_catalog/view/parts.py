@@ -1,6 +1,6 @@
 """What every catalogue's pages share: pictures and their markup, what a sidecar says
-(its title, header fields, prompt and sections), version labels, favorite buttons,
-rejected images, and Markdown.
+(its title, header fields, prompt and sections), version labels, favorite buttons
+and Markdown. The pages of rejected images have their own parts (rejected.py).
 
 Every value from the catalogue is HTML-escaped here, and Markdown is rendered with raw
 HTML disabled, so a note can never inject markup or scripts.
@@ -24,7 +24,6 @@ from image_catalog.view.icons import icon
 from image_catalog.view.model import Picture, Text, Version
 from image_catalog.view.scan import (
     Image,
-    fields,
     image_size,
     link_path,
     prepared,
@@ -36,13 +35,6 @@ _MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 FAVORITE_PATH = "/favorite"  # the favorite buttons post here (fields: image, favorite)
 
-# What sidecar reject adds to the end of a rejected image's sidecar
-REJECTION = "\n## Rejection\n"
-REJECTION_LABELS = {  # its fields that the page shows, and what it calls them
-    "reason given by the user": "Your reason",
-    "noticed by the agent": "Agent's notes",
-    "skill version when rejected (the prompt may be older)": "Skill version when rejected",
-}
 # A sidecar's header fields that only the whole sidecar shows, not the info list
 NOT_INFO = frozenset({Field.COST})
 # Its sections that the page shows in their own places, or only in the whole sidecar
@@ -338,35 +330,6 @@ def waiting_prompts(pending: list[Path]) -> str:
                       f'<div class="prose">{render_markdown(read_text(path))}</div></details>'
                       for path in pending)
     return f'<section class="waiting"><h2>Prompts waiting for an image</h2>{prompts}</section>'
-
-
-def rejected_figure(root: Path, image: Image, name: str) -> str:
-    """A rejected image, with when and why it was rejected, and its prompt."""
-    link = href(root, image.path)
-    caption, details = escape(image.path.parent.name), ""
-    if image.prompt is not None:
-        prompt, marker, section = read_text(image.prompt).rpartition(REJECTION)
-        if not marker:  # no Rejection section, so it's all prompt
-            prompt, section = section, ""
-        values = fields(section.splitlines())
-        if day := values.get("rejected"):
-            caption += f" · rejected {escape(day)}"
-        rows = "".join(f"<dt>{escape(label)}</dt><dd>{escape(values[key])}</dd>"
-                       for key, label in REJECTION_LABELS.items() if key in values)
-        details = ((f"<dl>{rows}</dl>" if rows else "")
-                   + f'<details class="prompt"><summary>Prompt</summary>'
-                     f'<div class="prose">{render_markdown(prompt)}</div></details>')
-    return (f'<figure><a href="{link}"><img src="{link}" alt="{escape(name)}" '
-            f'loading="lazy"></a><figcaption>{caption}</figcaption>{details}</figure>')
-
-
-def thumb(root: Path, images: list[Image], name: str, css: str = "thumb",
-          view: View = LIVE) -> str:
-    """The first image as a thumbnail, or the name's first letter if there is none."""
-    if not images:
-        return f'<div class="{css} empty" aria-hidden="true">{escape(name[:1])}</div>'
-    return (f'<img class="{css}" src="{href(root, view.thumb(images[0].path))}" '
-            f'alt="{escape(name)}" loading="lazy">')
 
 
 # Text and links

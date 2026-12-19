@@ -58,8 +58,13 @@ def group_chips(page: Page) -> str:
 
 
 def footer(page: Page) -> str:
+    """The page's counts, the link to the rejected images when the viewer shows them, and
+    the way back to the top."""
     summary = page.summary if page.summary is not None else page.site.summary
-    return (f'<footer class="site-footer"><span>{escape(summary)}</span>'
+    shown = page.site.rejected_page
+    rejected = (f'<a class="rejected-link" href="{escape(shown.url)}">{escape(shown.label)}</a>'
+                if shown else "")
+    return (f'<footer class="site-footer"><span>{escape(summary)}</span>{rejected}'
             f'<a href="#top">Back to top</a></footer>')
 
 

@@ -252,4 +252,8 @@ def test_only_the_live_viewer_asks_for_a_favorite(tmp_path: Path) -> None:
     for live in ('<p class="notice">', "<form", "Make favorite", 'class="checks"',
                  'class="needs"'):
         assert live not in exported, live
+    listing = document(pages.collection_page(found, collection, View(live=False)),
+                       palette_or_default(None), MEGA, Layout.SHEET, live=False)
+    assert '<p class="key">' in listing and "rejected" not in listing  # none are shown
+    assert "<svg/>rejected</span>" in page(gallery(root), MEGA)  # the live viewer's key
     assert len(cards(exported)) == 2
