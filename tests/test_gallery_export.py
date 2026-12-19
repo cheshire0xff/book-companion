@@ -17,7 +17,7 @@ from gallery.export import export
 from helpers import gallery_sidecar, write
 from image_catalog.errors import CatalogError
 from image_catalog.view.export import MANIFEST, THUMB_QUALITY, THUMB_WIDTH, relative_url
-from image_catalog.view.layouts import BUILT, Layout
+from image_catalog.view.layouts import BUILT
 from image_catalog.view.parts import count
 from image_catalog.view.scan import ORIENTATION
 from image_catalog.view.themes import find_palette, palette_or_default
@@ -301,10 +301,8 @@ def test_the_root_page_is_the_home_page_of_the_chosen_layout(root: Path, out: Pa
     home = (out / "index.html").read_text(encoding="utf-8")
     assert f'data-layout="{BUILT[0]}"' in home and "<h1>All images</h1>" in home
     assert f'href="{BUILT[0]}/gallery/dragons/"' in home
-    unbuilt = [layout for layout in Layout if layout not in BUILT]
-    assert unbuilt  # not built yet, so --layout refuses it
-    with pytest.raises(SystemExit):
-        main(["export", str(out), "--gallery", str(root), "--layout", unbuilt[0]])
+    with pytest.raises(SystemExit):  # --layout refuses a layout that doesn't exist
+        main(["export", str(out), "--gallery", str(root), "--layout", "neon"])
 
 
 def test_no_page_or_static_file_has_a_script(root: Path, out: Path) -> None:

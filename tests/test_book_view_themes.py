@@ -18,7 +18,10 @@ from image_catalog.view.themes import (
 # Text drawn on a background in the stylesheet; each must reach WCAG AA (4.5:1).
 PAIRS = [("text", "bg"), ("text", "surface"), ("muted", "bg"), ("muted", "surface"),
          ("accent", "bg"), ("accent", "surface"), ("warn_text", "warn_bg"),
-         ("warn_text", "bg"), ("error_text", "error_bg")]
+         ("warn_text", "bg"), ("error_text", "error_bg"),
+         # the Contact sheet: its badges, current row and the bar of what needs a look
+         ("warn_text", "surface"), ("warn_text", "placeholder"), ("text", "placeholder"),
+         ("muted", "placeholder"), ("accent", "placeholder"), ("text", "warn_bg")]
 
 
 def luminance(color: str) -> float:

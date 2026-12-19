@@ -38,6 +38,8 @@ class Picture:
     height: int | None = None
     thumb_width: int | None = None  # the thumbnail's width, when it is a file of its own
     favorite: bool = False
+    filename: str = ""  # its file's name in the catalogue
+    file_size: int | None = None  # that file's size in bytes, if it could be read
 
     @property
     def ratio(self) -> float:
@@ -57,6 +59,19 @@ class Item:
     versions: int = 1  # how many images its subject or entry has
     made: date | None = None  # the day its prompt was prepared, for streams by date
     current: bool = False  # the one the page shows, in a strip of neighbours or versions
+    chosen: bool = False  # whether its subject or entry has a favorite chosen
+    rejected: int = 0  # how many rejected images its subject or entry has, if pages show them
+
+
+@dataclass(frozen=True)
+class Version(Item):
+    """One of a subject's or an entry's images, with what its sidecar says, for a page
+    that lists every version in full (Contact sheet)."""
+
+    info: tuple[tuple[str, str], ...] = ()  # the sidecar's header fields, as name and value
+    prompt: Text | None = None
+    sidecar: str = ""  # HTML: the whole sidecar
+    action: str = ""  # HTML only the live viewer has: its favorite button
 
 
 @dataclass(frozen=True)
@@ -69,6 +84,7 @@ class Group:
     anchor: str | None = None  # the id of its section on the page
     byline: str = ""
     facts: tuple[str, ...] = ()  # such as counts and reading progress
+    columns: tuple[tuple[str, str], ...] = ()  # its facts as name and value, for a table
     total: int | None = None  # how many items it has in all, if more than are shown
     more: Link | None = None  # where the rest are
     empty: str = ""  # what it says when it has no items
@@ -163,7 +179,7 @@ class Viewer:
     walk: Walk | None = None  # the other layouts': the neighbouring subjects or entries
     neighbours: tuple[Item, ...] = ()
     neighbours_label: str = ""  # such as "Nearby images"
-    versions: tuple[Item, ...] = ()
+    versions: tuple[Version, ...] = ()
     info: tuple[tuple[str, str], ...] = ()  # the sidecar's header fields, as name and value
     profile: Text | None = None  # the subject's or entry's description
     profile_title: str = "Description"
@@ -186,9 +202,33 @@ type Content = Index | Listing | Viewer | Prose
 
 @dataclass(frozen=True)
 class Count:
+    """A group of the catalogue in its menu, with its number of images, and what it holds:
+    a collection's subjects, or a series' categories and their entries."""
+
     label: str
     url: str
     count: int
+    children: tuple[Count, ...] = ()
+
+
+@dataclass(frozen=True)
+class Flag:
+    """A subject or an entry that needs a look, and why, such as "3 versions, no favorite"."""
+
+    name: str
+    url: str
+    said: str
+
+
+@dataclass(frozen=True)
+class Check:
+    """What needs a look, such as subjects without a favorite: only the live viewer has
+    these, for Contact sheet's Check list."""
+
+    label: str  # such as "No favorite"
+    items: tuple[Flag, ...]
+    count: int  # what its badge says: how many subjects, or how many rejected images
+    adds: bool = False  # True if it only adds to what else a subject needs, as rejected do
 
 
 @dataclass(frozen=True)
@@ -203,6 +243,10 @@ class Site:
     summary: str  # the footer's counts
     group: str  # what one group is called, such as "collection"
     subject: str  # what one subject is called, such as "subject" or "entry"
+    home: str = "All"  # what its home lists, such as "All images"
+    image: str = "image"  # what one image is called, such as "picture"
+    checks: tuple[Check, ...] = ()  # the live viewer's
+    rejected: bool = False  # whether its pages count rejected images (the live viewer's choice)
 
 
 @dataclass(frozen=True)
@@ -212,4 +256,5 @@ class Page:
     content: Content
     site: Site
     current: str | None = None  # the URL of the group the page is in, if any
+    subject: str | None = None  # the URL of the subject's or entry's page it is of, if any
     summary: str | None = None  # the footer's counts, if not the site's

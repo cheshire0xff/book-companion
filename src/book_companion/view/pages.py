@@ -37,9 +37,11 @@ from image_catalog.catalog import Field
 from image_catalog.view import parts
 from image_catalog.view.icons import icon
 from image_catalog.view.model import (
+    Check,
     Count,
     Crumb,
     Featured,
+    Flag,
     Group,
     Index,
     Item,
@@ -69,7 +71,7 @@ HOME = Crumb("Library", "/")
 REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 NEIGHBOURS = 7  # how many entries the viewer's strip shows, the current one included
 NOT_INFO = frozenset({Field.COST, "Entity"})  # the page's title already names the entity
-EMPTY = Site("Library", "library", "Series", (), 0, "", "series", "entry")
+EMPTY = Site("Library", "library", "Series", (), 0, "", "series", "entry", image="picture")
 
 type Stop = tuple[Entity, Image | None]  # a place previous and next can go to
 
@@ -103,15 +105,52 @@ def _reading(series: Series) -> list[str]:
 
 
 def site(library: Library) -> Site:
-    """The header's series and the footer's counts."""
+    """The header's series and the footer's counts, and what needs a look."""
     pictures = sum(_pictures(series) for series in library.series)
     entries = sum(len(series.entities) for series in library.series)
     summary = " · ".join((count(pictures, "picture"), count(entries, "entry", "entries"),
                           count(len(library.series), "series", "series")))
-    groups = tuple(Count(series.title, _url(library, series.path, directory=True),
-                         _pictures(series))
-                   for series in library.series)
-    return Site("Library", "library", "Series", groups, pictures, summary, "series", "entry")
+    groups = tuple(_tree(library, series) for series in library.series)
+    return Site("Library", "library", "Series", groups, pictures, summary, "series", "entry",
+                home="All series", image="picture", checks=_checks(library),
+                rejected=library.rejected is not None)
+
+
+def _tree(library: Library, series: Series) -> Count:
+    """A series with its categories, and their entries, each with its number of pictures."""
+    url = _url(library, series.path, directory=True)
+    return Count(series.title, url, _pictures(series), tuple(
+        Count(slug_title(name), f"{url}#{quote(name)}",
+              sum(len(entity.images) for entity in entities),
+              tuple(Count(entity.name, _url(library, entity.path, directory=True),
+                          len(entity.images)) for entity in entities))
+        for name, entities in series.categories.items()))
+
+
+def _checks(library: Library) -> tuple[Check, ...]:
+    """The entries with several pictures and no favorite, without pictures, with prompts
+    waiting, and (when the viewer shows them) with rejected images."""
+    found = [(entity, _url(library, entity.path, directory=True))
+             for series in library.series for entity in series.entities]
+    unchosen = tuple(Flag(entity.name, url, f"{count(len(entity.images), 'picture')}, "
+                                            "no favorite")
+                     for entity, url in found
+                     if len(entity.images) > 1
+                     and not parts.chosen(entity.images, entity.favorite))
+    empty = tuple(Flag(entity.name, url, "no pictures") for entity, url in found
+                  if not entity.images)
+    waiting = tuple(Flag(entity.name, url, f"{count(len(entity.pending), 'prompt')} waiting")
+                    for entity, url in found if entity.pending)
+    checks = [Check("No favorite", unchosen, len(unchosen)),
+              Check("No pictures", empty, len(empty)),
+              Check("Waiting for a picture", waiting, len(waiting))]
+    if library.rejected is not None:
+        rejected = [entity for series in library.rejected for entity in series.entities]
+        checks.append(Check("Rejected images", tuple(
+            Flag(entity.name, _url(library, (entity.entity or entity).path, directory=True),
+                 f"{len(entity.images)} rejected") for entity in rejected),
+            sum(len(entity.images) for entity in rejected), adds=True))
+    return tuple(checks)
 
 
 # Pages
@@ -276,7 +315,8 @@ def _viewer_page(library: Library, series: Series, entity: Entity,
             "version": parts.position(entity.images, image),
             "versions": parts.versions(root, LIBRARY, entity.images, entity.name,
                                        entity.favorite, image,
-                                       lambda version: parts.page_url(root, version)),
+                                       lambda version: parts.page_url(root, version),
+                                       not_info=NOT_INFO),
             "info": about.info, "prompt": about.prompt, "sections": about.sections,
             "sidecar": about.sidecar,
             "actions": parts.favorite_button(root, entity.favorite, image),
@@ -286,7 +326,8 @@ def _viewer_page(library: Library, series: Series, entity: Entity,
                     Link(series.title, series_url), picture, empty="No pictures yet.", **shown)
     crumbs = (HOME, Crumb(series.title, series_url), Crumb(category, category_url),
               Crumb(entity.name))
-    return Page(title, crumbs, viewer, site(library), current=series_url)
+    return Page(title, crumbs, viewer, site(library), current=series_url,
+                subject=_url(library, entity.path, directory=True))
 
 
 def _stops(series: Series) -> list[Stop]:
@@ -362,9 +403,19 @@ def _entry_item(library: Library, entity: Entity, current: bool = False,
         detail = f"{slug_title(entity.category).rstrip('s')} · {detail}"
     if entity.description is None:
         detail += " · no description"
+    first = entity.images[0] if entity.images else None
     return Item(entity.name, _url(library, entity.path, directory=True),
-                _picture(library, entity, entity.images[0]) if entity.images else None,
-                detail=detail, versions=len(entity.images), current=current)
+                _picture(library, entity, first) if first is not None else None,
+                detail=detail, versions=len(entity.images),
+                made=prepared(first) if first is not None else None, current=current,
+                chosen=parts.chosen(entity.images, entity.favorite),
+                rejected=_rejected_count(library, entity))
+
+
+def _rejected_count(library: Library, entity: Entity) -> int:
+    """How many rejected images the entry has, if the viewer shows them."""
+    return sum(len(rejected.images) for series in library.rejected or []
+               for rejected in series.entities if rejected.entity is entity)
 
 
 def _series_group(library: Library, series: Series) -> Group:
@@ -374,11 +425,21 @@ def _series_group(library: Library, series: Series) -> Group:
     entries = len(series.entities)
     more = Link(f"See all {count(entries, 'entry', 'entries')}" if entries
                 else "Open the series", url)
+    columns = [("Reading progress", describe_progress(series)),
+               ("Books", str(len(series.volumes))), ("Entries", str(entries)),
+               ("Pictures", str(_pictures(series))),
+               ("No favorite", str(sum(len(entity.images) > 1
+                                       and not parts.chosen(entity.images, entity.favorite)
+                                       for entity in series.entities)))]
+    if library.rejected is not None:
+        columns.append(("Rejected", str(sum(_rejected_count(library, entity)
+                                            for entity in series.entities))))
     return Group(series.title,
                  tuple(_entry_item(library, entity, with_category=True)
                        for entity in pictured),
                  url=url, byline=_byline(series),
-                 facts=(describe_progress(series), " · ".join(counts)), total=entries,
+                 facts=(describe_progress(series), " · ".join(counts)),
+                 columns=tuple(columns), total=entries,
                  more=more, empty="No pictures of this series yet. Its notes are on the series "
                                   "page.")
 

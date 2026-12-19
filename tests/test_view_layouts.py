@@ -182,7 +182,10 @@ def test_names_and_sidecar_titles_are_only_text(tmp_path: Path, layout: Layout) 
     every = "".join(pages)
     assert "<b>" not in every and "<i>" not in every
     assert "Fire &amp; &quot;Ash&quot; &lt;b&gt;" in pages[2]
-    assert 'alt="Ember Wyrm: Wyrm &quot;hot&quot; &lt;i&gt;"' in pages[4]
+    if layout is Layout.SHEET:  # every version is a card, its title under its picture
+        assert '<p class="title">Wyrm &quot;hot&quot; &lt;i&gt;</p>' in pages[4]
+    else:
+        assert 'alt="Ember Wyrm: Wyrm &quot;hot&quot; &lt;i&gt;"' in pages[4]
 
 
 # Fonts

@@ -27,9 +27,11 @@ from gallery.scan import (
 )
 from image_catalog.view import parts
 from image_catalog.view.model import (
+    Check,
     Count,
     Crumb,
     Featured,
+    Flag,
     Group,
     Index,
     Item,
@@ -55,17 +57,47 @@ REJECTED_IMAGES = Crumb("Rejected images", "/#rejected")
 type Found = tuple[Collection, Subject, Image]
 
 
-def site(gallery: Gallery) -> Site:
-    """The header's collections and the footer's counts."""
+def site(gallery: Gallery, view: View = LIVE) -> Site:
+    """The header's collections and the footer's counts; in the live viewer, what needs a
+    look."""
     images = sum(collection.image_count for collection in gallery.collections)
     subjects = sum(len(collection.subjects) for collection in gallery.collections)
     summary = " · ".join((count(images, "image"), count(subjects, "subject"),
                           count(len(gallery.collections), "collection")))
     groups = tuple(Count(collection.name, _url(gallery, collection.path),
-                         collection.image_count)
+                         collection.image_count,
+                         tuple(Count(subject.name, _url(gallery, subject.path),
+                                     len(subject.images))
+                               for subject in collection.subjects))
                    for collection in gallery.collections)
     return Site("Gallery", "gallery", "Collections", groups, images, summary, "collection",
-                "subject")
+                "subject", home="All images", checks=_checks(gallery) if view.live else (),
+                rejected=gallery.rejected is not None)
+
+
+def _checks(gallery: Gallery) -> tuple[Check, ...]:
+    """The subjects with several images and no favorite, without images, with prompts
+    waiting, and (when the viewer shows them) with rejected images."""
+    found = [(subject, _url(gallery, subject.path)) for _, subject in gallery.subjects()]
+    unchosen = tuple(Flag(subject.name, url, f"{count(len(subject.images), 'version')}, "
+                                             "no favorite")
+                     for subject, url in found
+                     if len(subject.images) > 1
+                     and not parts.chosen(subject.images, subject.favorite))
+    empty = tuple(Flag(subject.name, url, "no images") for subject, url in found
+                  if not subject.images)
+    waiting = tuple(Flag(subject.name, url, f"{count(len(subject.pending), 'prompt')} waiting")
+                    for subject, url in found if subject.pending)
+    checks = [Check("No favorite", unchosen, len(unchosen)),
+              Check("No images", empty, len(empty)),
+              Check("Waiting for an image", waiting, len(waiting))]
+    if gallery.rejected is not None:
+        rejected = [subject for collection in gallery.rejected for subject in collection.subjects]
+        checks.append(Check("Rejected images", tuple(
+            Flag(subject.name, _url(gallery, (subject.subject or subject).path),
+                 f"{len(subject.images)} rejected") for subject in rejected),
+            sum(len(subject.images) for subject in rejected), adds=True))
+    return tuple(checks)
 
 
 def home_page(gallery: Gallery, view: View = LIVE) -> Page:
@@ -90,7 +122,7 @@ def home_page(gallery: Gallery, view: View = LIVE) -> Page:
                   featured=featured, stream=stream,
                   blocks=(_rejected_section(gallery),) if gallery.rejected is not None else (),
                   empty=f"Nothing here yet.{hint}")
-    return Page("Gallery", (Crumb("Gallery"),), index, site(gallery), current="/")
+    return Page("Gallery", (Crumb("Gallery"),), index, site(gallery, view), current="/")
 
 
 def all_page(gallery: Gallery, view: View = LIVE) -> Page:
@@ -98,8 +130,8 @@ def all_page(gallery: Gallery, view: View = LIVE) -> Page:
     items = tuple(_image_item(gallery, found, view) for found in every)
     listing = Listing("All images", (), byline=count(len(every), "image"),
                       stream=Stream(items, len(items)), empty="Nothing here yet.")
-    return Page("All images · Gallery", (HOME, Crumb("All images")), listing, site(gallery),
-                current="/")
+    return Page("All images · Gallery", (HOME, Crumb("All images")), listing,
+                site(gallery, view), current="/")
 
 
 def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE) -> Page:
@@ -113,7 +145,7 @@ def collection_page(gallery: Gallery, collection: Collection, view: View = LIVE)
                       backdrop_of=_subject_link(gallery, (collection, shown[0]))
                       if shown else None)
     return Page(f"{collection.name} · Gallery", (HOME, Crumb(collection.name)), listing,
-                site(gallery), current=_url(gallery, collection.path))
+                site(gallery, view), current=_url(gallery, collection.path))
 
 
 def subject_page(gallery: Gallery, collection: Collection, subject: Subject,
@@ -206,7 +238,8 @@ def _viewer_page(gallery: Gallery, collection: Collection, subject: Subject,
     viewer = Viewer(subject.name, Link(collection.name, collection_url),
                     Link("All images", "/"), picture, empty="No images yet.", **shown)
     crumbs = (HOME, Crumb(collection.name, collection_url), Crumb(subject.name))
-    return Page(title, crumbs, viewer, site(gallery), current=collection_url)
+    return Page(title, crumbs, viewer, site(gallery, view), current=collection_url,
+                subject=_url(gallery, subject.path))
 
 
 def _nearest(every: Sequence[Found], place: int) -> Sequence[Found]:
@@ -245,7 +278,9 @@ def _image_item(gallery: Gallery, found: Found, view: View, current: bool = Fals
     collection, subject, image = found
     return Item(subject.name, parts.page_url(gallery.root, image),
                 _picture(gallery, subject, image, view), detail=collection.name,
-                versions=len(subject.images), made=prepared(image), current=current)
+                versions=len(subject.images), made=prepared(image), current=current,
+                chosen=parts.chosen(subject.images, subject.favorite),
+                rejected=_rejected_count(gallery, subject))
 
 
 def _collection_group(gallery: Gallery, collection: Collection, view: View) -> Group:
@@ -272,9 +307,19 @@ def _room(gallery: Gallery, collection: Collection, view: View) -> Group:
 
 def _subject_item(gallery: Gallery, subject: Subject, view: View, detail: str) -> Item:
     """A subject's tile, with its first image: the favorite, or else the newest."""
+    first = subject.images[0] if subject.images else None
     return Item(subject.name, _url(gallery, subject.path),
-                _picture(gallery, subject, subject.images[0], view) if subject.images else None,
-                detail=detail, versions=len(subject.images))
+                _picture(gallery, subject, first, view) if first is not None else None,
+                detail=detail, versions=len(subject.images),
+                made=prepared(first) if first is not None else None,
+                chosen=parts.chosen(subject.images, subject.favorite),
+                rejected=_rejected_count(gallery, subject))
+
+
+def _rejected_count(gallery: Gallery, subject: Subject) -> int:
+    """How many rejected images the subject has, if the viewer shows them."""
+    return sum(len(rejected.images) for collection in gallery.rejected or []
+               for rejected in collection.subjects if rejected.subject is subject)
 
 
 def _counts(collection: Collection | RejectedCollection) -> list[str]:
