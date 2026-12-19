@@ -1,0 +1,9 @@
+{
+  "name": "dev",
+  "displayName": "Dev",
+  "description": "Everyday development helpers: answer a question without changing anything, and pick which proposed fixes are worth doing.",
+  "author": { "name": "cheshire0xff" },
+  "repository": "https://github.com/cheshire0xff/cheshire-skills",
+  "license": "MIT",
+  "keywords": ["development", "code review", "workflow"]
+}

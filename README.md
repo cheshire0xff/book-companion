@@ -9,6 +9,7 @@ Claude Code plugins, in one marketplace:
 | `image-making` | Makes images with Codex and your ChatGPT login, with another tool you choose, or through a page where you bring back an image you made in any generator; and lets you choose from several made at once |
 | `book-companion` | A spoiler-safe companion for your own EPUB library (below). It makes its images with `image-making` |
 | `gallery` | A [gallery](#gallery) of images made from your own ideas, grouped into collections and subjects, each image with its prompt, and a local viewer. It makes its images with `image-making` |
+| `dev` | Everyday development helpers: `/dev:answer-only` answers a question without changing anything, and `filter-fixes` picks which proposed fixes are worth doing |
 
 Every plugin's commands come from one Python package. Install it with [uv](https://docs.astral.sh/uv/), and run the same command again to update it:
 
@@ -261,7 +262,8 @@ cheshire-skills/
 │   │   ├── book-memory-extraction/   # SKILL.md + condensing.md and memory-log.md
 │   │   ├── book-memory-factcheck-experimental/
 │   │   └── book-review/
-│   └── gallery/                # .claude-plugin/plugin.json (it needs image-making) + skills/gallery/
+│   ├── gallery/                # .claude-plugin/plugin.json (it needs image-making) + skills/gallery/
+│   └── dev/                    # .claude-plugin/plugin.json + skills/answer-only/, skills/filter-fixes/
 ├── examples/
 │   ├── library/                # a small example library of invented books
 │   └── gallery/                # a small example gallery
